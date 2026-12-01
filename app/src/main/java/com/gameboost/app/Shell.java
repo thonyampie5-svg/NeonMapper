@@ -24,32 +24,32 @@ final class Shell {
     private static final ServiceConnection CONNECTION = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName n, IBinder b) {
             service = IShellService.Stub.asInterface(b);
-            report("Shizuku conectado");
+            report(L.t("Shizuku conectado", "Shizuku connected", "Shizuku conectado"));
             call(s -> s.recover(), Shell::report);
         }
         @Override public void onServiceDisconnected(ComponentName n) {
             service = null;
-            report("Servicio desconectado");
+            report(L.t("Servicio desconectado", "Service disconnected", "Servico desconectado"));
         }
     };
 
     static void connect(Context c) {
         if (!Shizuku.pingBinder()) {
-            report("Shizuku no esta activo");
+            report(L.t("Shizuku no esta activo", "Shizuku is not running", "Shizuku nao esta ativo"));
         } else if (Shizuku.isPreV11()) {
-            report("Actualiza Shizuku");
+            report(L.t("Actualiza Shizuku", "Update Shizuku", "Atualize o Shizuku"));
         } else if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
             Shizuku.requestPermission(1);
         } else if (service == null) {
             Shizuku.UserServiceArgs args = new Shizuku.UserServiceArgs(
                     new ComponentName(c.getPackageName(), ShellService.class.getName()))
-                    .daemon(true).processNameSuffix("shell").version(3);
+                    .daemon(true).processNameSuffix("shell").version(4);
             Shizuku.bindUserService(args, CONNECTION);
         }
     }
 
     static void report(String text) {
-        if (status != null && !text.isEmpty()) status.show(text);
+        if (status != null && !text.isEmpty()) status.show(L.msg(text));
     }
 
     /** Ejecuta en segundo plano y en orden; el resultado llega al hilo principal. */
@@ -58,12 +58,12 @@ final class Shell {
             String text;
             try {
                 IShellService s = service;
-                text = s == null ? "Shizuku no esta conectado" : task.run(s);
+                text = s == null ? L.t("Shizuku no esta conectado", "Shizuku not connected", "Shizuku nao conectado") : task.run(s);
             } catch (Exception e) {
                 text = "Error: " + e.getMessage();
             }
             final String out = text;
-            MAIN.post(() -> result.show(out));
+            MAIN.post(() -> result.show(L.msg(out)));
         });
     }
 }

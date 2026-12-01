@@ -8,4 +8,5 @@ interface IShellService {
     String set(String key, String value) = 4;
     String get(String key) = 5;
     String action(String name) = 6;
+    int fps() = 7;
 }

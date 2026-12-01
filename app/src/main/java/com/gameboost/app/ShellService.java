@@ -120,7 +120,73 @@ public class ShellService extends IShellService.Stub {
         if (name.equals("overlay")) {
             return run("appops set com.gameboost.app SYSTEM_ALERT_WINDOW allow");
         }
+        if (name.equals("wifiadb")) {
+            return run("settings put global adb_wifi_enabled 1");
+        }
         return "Accion desconocida";
+    }
+
+    /** FPS de la app en pantalla segun SurfaceFlinger, o -1 si no se puede medir. */
+    @Override
+    public int fps() {
+        Matcher top = Pattern.compile(" u\\d+ ([A-Za-z0-9._]+)/")
+                .matcher(run("dumpsys activity activities | grep -E 'ResumedActivity'"));
+        if (!top.find()) return -1;
+        String pkg = top.group(1);
+        int best = -1;
+        int tried = 0;
+        for (String line : run("dumpsys SurfaceFlinger --list").split("\n")) {
+            if (!line.contains(pkg)) continue;
+            String layer = line.trim();
+            // Android 14+ envuelve el nombre en RequestedLayerState{...}
+            if (layer.startsWith("RequestedLayerState{")) {
+                layer = layer.substring(layer.indexOf('{') + 1);
+                int end = layer.indexOf(" parentId");
+                if (end > 0) layer = layer.substring(0, end);
+                else if (layer.endsWith("}")) layer = layer.substring(0, layer.length() - 1);
+            }
+            best = Math.max(best, layerFps(layer));
+            if (++tried >= 12) break;
+        }
+        return best;
+    }
+
+    private int layerFps(String layer) {
+        StringBuilder out = new StringBuilder();
+        try {
+            Process p = new ProcessBuilder("dumpsys", "SurfaceFlinger", "--latency", layer).start();
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                String line;
+                while ((line = r.readLine()) != null) out.append(line).append('\n');
+            }
+            p.waitFor();
+        } catch (Exception e) {
+            return -1;
+        }
+        long now = System.nanoTime();
+        long first = Long.MAX_VALUE, last = 0;
+        int frames = 0;
+        boolean data = false;
+        for (String line : out.toString().split("\n")) {
+            String[] parts = line.trim().split("\\s+");
+            if (parts.length != 3) continue;
+            long t;
+            try {
+                t = Long.parseLong(parts[1]);
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            if (t <= 0 || t == Long.MAX_VALUE) continue;
+            data = true;
+            if (t > now - 1_000_000_000L && t <= now) {
+                frames++;
+                first = Math.min(first, t);
+                last = Math.max(last, t);
+            }
+        }
+        if (!data) return -1;
+        if (frames < 2 || last == first) return frames;
+        return (int) Math.round((frames - 1) * 1e9 / (last - first));
     }
 
     @Override

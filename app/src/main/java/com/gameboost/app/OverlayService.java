@@ -14,6 +14,23 @@ import java.util.*;
 
 /** Burbuja flotante con panel de control sobre otras apps. */
 public class OverlayService extends Service {
+    static OverlayService running;
+    private CrosshairView aim;
+    private TextView hud;
+    private boolean polling = false;
+    private final Runnable hudTick = new Runnable() {
+        @Override public void run() {
+            if (hud == null) return;
+            if (!polling) {
+                polling = true;
+                Shell.call(s -> String.valueOf(s.fps()), text -> {
+                    polling = false;
+                    if (hud != null) hud.setText(Stats.read(OverlayService.this, Stats.parse(text), "  |  "));
+                });
+            }
+            handler.postDelayed(this, 1000);
+        }
+    };
     private WindowManager wm;
     private Context ui;
     private ImageView bubble;
@@ -25,7 +42,9 @@ public class OverlayService extends Service {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (stats == null) return;
-            stats.setText(readStats());
+            Shell.call(s -> String.valueOf(s.fps()), text -> {
+                if (stats != null) stats.setText(Stats.read(OverlayService.this, Stats.parse(text), "\n"));
+            });
             handler.postDelayed(this, 2000);
         }
     };
@@ -35,6 +54,7 @@ public class OverlayService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        L.load(this);
         foreground();
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return; }
         ui = new ContextThemeWrapper(this, android.R.style.Theme_Material);
@@ -73,6 +93,62 @@ public class OverlayService extends Service {
             }
         });
         wm.addView(bubble, bubbleParams);
+        running = this;
+        refresh();
+    }
+
+    /** Ventana que deja pasar los toques. Android 12+ exige opacidad de 0.8 o menos. */
+    private WindowManager.LayoutParams passThrough(int w, int h) {
+        WindowManager.LayoutParams p = params(w, h);
+        p.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+        p.alpha = 0.8f;
+        if (Build.VERSION.SDK_INT >= 28) {
+            p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        return p;
+    }
+
+    /** Muestra, mueve u oculta la mira y las estadisticas. */
+    void refresh() {
+        if (wm == null) return;
+        android.content.SharedPreferences prefs = L.prefs(this);
+        if (prefs.getInt("aim.style", 0) != 0) {
+            int size = Controls.dp(this, 80);
+            WindowManager.LayoutParams p = passThrough(size, size);
+            p.gravity = Gravity.CENTER;
+            p.x = Controls.dp(this, prefs.getInt("aim.x", 0));
+            p.y = Controls.dp(this, prefs.getInt("aim.y", 0));
+            if (aim == null) {
+                aim = new CrosshairView(ui);
+                wm.addView(aim, p);
+            } else {
+                wm.updateViewLayout(aim, p);
+                aim.invalidate();
+            }
+        } else if (aim != null) {
+            wm.removeView(aim);
+            aim = null;
+        }
+        if (prefs.getBoolean("hud", false)) {
+            if (hud == null) {
+                hud = new TextView(ui);
+                hud.setTextColor(Controls.CYAN);
+                hud.setTextSize(11);
+                hud.setBackgroundColor(0xCC050816);
+                int pad = Controls.dp(this, 6);
+                hud.setPadding(pad, pad / 2, pad, pad / 2);
+                WindowManager.LayoutParams p = passThrough(-2, -2);
+                p.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                wm.addView(hud, p);
+                handler.post(hudTick);
+            }
+        } else if (hud != null) {
+            handler.removeCallbacks(hudTick);
+            wm.removeView(hud);
+            hud = null;
+        }
     }
 
     private void foreground() {
@@ -87,8 +163,8 @@ public class OverlayService extends Service {
         PendingIntent stop = PendingIntent.getService(this, 0,
                 new Intent(this, OverlayService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
         Notification n = b.setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("GameBoost activo")
-                .setContentText("Toca para cerrar el menu flotante")
+                .setContentTitle(L.t("GameBoost activo", "GameBoost active", "GameBoost ativo"))
+                .setContentText(L.t("Toca para cerrar el menu flotante", "Tap to close the floating menu", "Toque para fechar o menu"))
                 .setContentIntent(stop).build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
@@ -112,7 +188,7 @@ public class OverlayService extends Service {
         if (panel != null || opening) return;
         if (Shell.service == null) {
             Shell.connect(this);
-            toast("Conectando con Shizuku, toca de nuevo");
+            toast(L.t("Conectando con Shizuku, toca de nuevo", "Connecting to Shizuku, tap again", "Conectando ao Shizuku, toque de novo"));
             return;
         }
         opening = true;
@@ -137,27 +213,33 @@ public class OverlayService extends Service {
         int pad = Controls.dp(this, 14);
         box.setPadding(pad, pad, pad, pad);
 
-        Button hide = Controls.button(ui, "Ocultar panel", true);
+        Button hide = Controls.button(ui, L.t("Ocultar panel", "Hide panel", "Ocultar painel"), true);
         hide.setOnClickListener(v -> close());
         box.addView(hide);
-        stats = Controls.label(ui, box, readStats());
+        stats = Controls.label(ui, box, Stats.read(this, -1, "\n"));
 
         Controls.build(ui, box, values, (key, value) -> Shell.call(s -> s.set(key, value), this::toast));
 
-        action(box, "Limpiar memoria", v -> Shell.call(s -> s.action("clean"), this::toast));
-        action(box, "Captura de pantalla", v -> {
+        Controls.overlayOptions(ui, box, this::refresh);
+
+        action(box, L.t("Limpiar memoria", "Clean memory", "Limpar memoria"), v -> Shell.call(s -> s.action("clean"), this::toast));
+        action(box, L.t("Captura de pantalla", "Screenshot", "Captura de tela"), v -> {
             close();
             bubble.setVisibility(View.INVISIBLE);
+            if (aim != null) aim.setVisibility(View.INVISIBLE);
+            if (hud != null) hud.setVisibility(View.INVISIBLE);
             handler.postDelayed(() -> Shell.call(s -> s.action("shot"), text -> {
                 bubble.setVisibility(View.VISIBLE);
+                if (aim != null) aim.setVisibility(View.VISIBLE);
+                if (hud != null) hud.setVisibility(View.VISIBLE);
                 toast(text);
             }), 500);
         });
-        action(box, "Restaurar todo", v -> {
+        action(box, L.t("Restaurar todo", "Restore all", "Restaurar tudo"), v -> {
             close();
             Shell.call(s -> s.restore(), this::toast);
         });
-        action(box, "Cerrar menu flotante", v -> stopSelf());
+        action(box, L.t("Cerrar menu flotante", "Close floating menu", "Fechar menu flutuante"), v -> stopSelf());
 
         ScrollView scroll = new ScrollView(ui);
         GradientDrawable bg = new GradientDrawable();
@@ -180,21 +262,6 @@ public class OverlayService extends Service {
         Button b = Controls.button(ui, text, false);
         b.setOnClickListener(click);
         box.addView(b);
-    }
-
-    private String readStats() {
-        ActivityManager.MemoryInfo mem = new ActivityManager.MemoryInfo();
-        ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mem);
-        Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        String power = "";
-        if (battery != null) {
-            int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100
-                    / Math.max(1, battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100));
-            float temp = battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f;
-            power = "  |  Bateria " + level + "%  " + temp + " C";
-        }
-        int hz = Math.round(wm.getDefaultDisplay().getRefreshRate());
-        return "RAM libre " + (mem.availMem >> 20) + " MB" + power + "\nPantalla " + hz + " Hz";
     }
 
     private void close() {
@@ -220,8 +287,14 @@ public class OverlayService extends Service {
     public void onDestroy() {
         if (wm != null) {
             close();
+            handler.removeCallbacksAndMessages(null);
+            if (aim != null) wm.removeView(aim);
+            if (hud != null) wm.removeView(hud);
+            aim = null;
+            hud = null;
             if (bubble != null) wm.removeView(bubble);
         }
+        running = null;
         super.onDestroy();
     }
 
