@@ -56,7 +56,11 @@ public class MainActivity extends Activity {
         int pad = (int) (20 * getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad * 2, pad, pad * 2);
 
-        label(root, "GameBoost").setTextSize(28);
+        ImageView cover = new ImageView(this);
+        cover.setImageResource(R.drawable.portada);
+        cover.setAdjustViewBounds(true);
+        cover.setContentDescription("GameBoost");
+        root.addView(cover, new LinearLayout.LayoutParams(-1, -2));
         status = label(root, "Abre Shizuku e inicia el servicio");
         button(root, "Conectar Shizuku", v -> connect());
 
@@ -86,6 +90,7 @@ public class MainActivity extends Activity {
         });
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(0xFF050816);
         scroll.addView(root);
         setContentView(scroll);
 
@@ -175,6 +180,8 @@ public class MainActivity extends Activity {
     private void button(LinearLayout root, String text, View.OnClickListener click) {
         Button b = new Button(this);
         b.setText(text);
+        b.setTextColor(0xFF050816);
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF00E5FF));
         b.setOnClickListener(click);
         root.addView(b);
     }

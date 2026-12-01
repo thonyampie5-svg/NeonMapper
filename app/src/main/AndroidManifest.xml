@@ -7,8 +7,8 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
-    <application android:label="GameBoost" android:icon="@android:drawable/ic_media_play"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+    <application android:label="GameBoost" android:icon="@drawable/icono"
+        android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density">
             <intent-filter>
