@@ -1,0 +1,3 @@
+<resources>
+    <string name="service_desc">Ejecuta tus macros de toques cuando pulsas una tecla asignada. Solo lee las teclas para compararlas con tus macros; no guarda ni envía nada.</string>
+</resources>
