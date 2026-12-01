@@ -6,7 +6,7 @@ Descarga app-debug.apk desde Releases (gameboost-N).
 ## Uso
 1. Instala Shizuku e inicialo (Depuracion inalambrica, Android 11+; en versiones anteriores, con una PC por ADB).
 2. Abre GameBoost, pulsa "Conectar Shizuku" y acepta.
-3. Elige juego y ajustes, pulsa "APLICAR Y JUGAR".
+3. Anade tu juego, ajusta su perfil y pulsa "APLICAR Y JUGAR". La burbuja flotante abre el panel.
 4. Al salir del juego (unos 6 segundos) todo se restaura. Cambiar a otra app tambien restaura.
 
 ## Si algo queda mal
