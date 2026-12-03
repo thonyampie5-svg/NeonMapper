@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -49,10 +50,13 @@ import com.darkmagic.core.Metrics
 import com.darkmagic.core.Orientation
 import com.darkmagic.core.Profile
 import com.darkmagic.app.AppViewModel
+import com.darkmagic.app.R
 import com.darkmagic.app.Tool
 import com.darkmagic.app.data.AppEntry
 import com.darkmagic.app.data.SortMode
 import com.darkmagic.app.system.Actions
+import com.darkmagic.app.system.OverlayService
+import com.darkmagic.app.system.Shell
 import com.darkmagic.app.system.SystemReaders
 import java.util.Date
 
@@ -93,11 +97,12 @@ private fun Header() {
     val time = polled(1000L, "--:--") { DateFormat.getTimeFormat(context).format(Date()) }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.ic_foreground), null, Modifier.size(46.dp))
                 Text("DARK ", fontSize = 26.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, color = White)
                 Text("MAGIC", fontSize = 26.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, color = Neon)
             }
-            Text("GAMING SPACE V2", fontSize = 10.sp, letterSpacing = 3.sp, color = Silver)
+            Text("GAMING SPACE V2.1", fontSize = 10.sp, letterSpacing = 3.sp, color = Silver)
             Text(SystemReaders.deviceName(), fontSize = 12.sp, color = White)
         }
         Text(time, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = White)
@@ -233,6 +238,19 @@ private fun ConfigDialog(model: AppViewModel, game: AppEntry, close: () -> Unit)
                         }
                     }
                 }
+                Note("Modo píxel (resolución reducida, requiere Shizuku)")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(100, 75, 60, 45).forEach {
+                        NeonButton(if (it == 100) "No" else "$it%", Modifier.weight(1f), active = config.pixelPercent == it) {
+                            config = config.copy(pixelPercent = it)
+                            if (it < 100 && !Shell.ready()) Shell.requestPermission(context)
+                        }
+                    }
+                }
+                SwitchRow("Abrir menú flotante", config.floatingMenu) {
+                    config = config.copy(floatingMenu = it)
+                    if (it && !OverlayService.allowed(context)) OverlayService.requestPermission(context)
+                }
                 TextButton({ config = GameConfig() }) { Text("Restablecer") }
             }
         },
@@ -256,6 +274,9 @@ fun Profiles(model: AppViewModel) {
 private fun QuickButtons(model: AppViewModel) {
     val context = LocalContext.current
     val buttons: List<Pair<String, () -> Unit>> = listOf(
+        "MENÚ FLOTANTE" to { model.tool = Tool.FLOATING },
+        "MIRAS" to { model.tool = Tool.CROSSHAIR },
+        "MACROS" to { model.tool = Tool.MACRO },
         "WIFI" to { Actions.openSettings(context, Settings.ACTION_WIFI_SETTINGS) },
         "ACTIVE MODE" to { model.chooseProfile(Profile.BOOST) },
         "DEFAULT" to { model.chooseProfile(Profile.BALANCED) },

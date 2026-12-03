@@ -15,6 +15,9 @@ import com.darkmagic.app.data.Apps
 import com.darkmagic.app.data.SortMode
 import com.darkmagic.app.data.Store
 import com.darkmagic.app.system.Actions
+import com.darkmagic.app.system.OverlayService
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -40,6 +43,12 @@ enum class Tool(val title: String, val code: String) {
     MAINTENANCE("Maintenance Center", "MNT"),
     COOLING("Cooling / Fan", "FAN"),
     SETTINGS("Panel de configuración", "CFG"),
+    SHIZUKU("Activar Shizuku", "SZK"),
+    FLOATING("Menú flotante", "FLT"),
+    CROSSHAIR("Miras", "AIM"),
+    VISUAL("Gráficos y color", "GFX"),
+    MACRO("Macros", "MCR"),
+    SENSITIVITY("Sensibilidad y mouse", "X·Y"),
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -116,15 +125,78 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val config: GameConfig = store.config(pkg)
         chooseProfile(config.profile)
-        val warnings = store.startSession(context, config)
-        runCatching { context.startActivity(intent) }
-            .onSuccess {
-                store.markPlayed(pkg)
-                if (warnings.isNotEmpty()) Actions.toast(context, warnings.joinToString(", "))
+        val warnings = store.startSession(context, config).toMutableList()
+        viewModelScope.launch {
+            if (config.pixelPercent < 100) {
+                revert?.cancel()
+                keepDisplay = false
+                val result = store.applyDisplay(context.applicationContext, config.pixelPercent, null)
+                if (!result.ok) warnings += "Modo píxel no aplicado: ${result.output}"
             }
-            .onFailure {
-                store.endSession(context)
-                Actions.toast(context, "No se pudo abrir el juego")
+            if (config.floatingMenu && !OverlayService.start(context)) warnings += "Menú flotante sin permiso"
+            runCatching { context.startActivity(intent) }
+                .onSuccess {
+                    store.markPlayed(pkg)
+                    if (warnings.isNotEmpty()) Actions.toast(context, warnings.joinToString(", "))
+                }
+                .onFailure {
+                    store.endSession(context)
+                    store.restoreDisplay(context.applicationContext)
+                    Actions.toast(context, "No se pudo abrir el juego")
+                }
+        }
+    }
+
+    /** Al volver a Dark Magic se deshacen los cambios temporales de la sesión. */
+    fun onReturn() {
+        store.endSession(getApplication())
+        if (store.displayChanged && !keepDisplay) {
+            viewModelScope.launch { store.restoreDisplay(getApplication()) }
+        }
+        reloadApps()
+    }
+
+    /** True mientras el usuario prueba un DPI desde la propia app. */
+    var keepDisplay = false
+        private set
+
+    var displayMessage by mutableStateOf<String?>(null)
+        private set
+
+    private var revert: Job? = null
+
+    /** Prueba un DPI y lo revierte a los 15 segundos si no se confirma. */
+    fun tryDensity(density: Int) {
+        revert?.cancel()
+        revert = viewModelScope.launch {
+            keepDisplay = true
+            val result = store.applyDisplay(getApplication(), null, density)
+            if (!result.ok) {
+                displayMessage = result.output
+                keepDisplay = false
+                return@launch
             }
+            for (second in 15 downTo 1) {
+                displayMessage = "Pulsa CONSERVAR o se restaurará en $second s"
+                delay(1000)
+            }
+            restoreNow()
+        }
+    }
+
+    fun confirmDensity() {
+        revert?.cancel()
+        displayMessage = "DPI conservado hasta que pulses RESTAURAR"
+    }
+
+    fun restoreDisplay() {
+        revert?.cancel()
+        viewModelScope.launch { restoreNow() }
+    }
+
+    private suspend fun restoreNow() {
+        val result = store.restoreDisplay(getApplication())
+        keepDisplay = !result.ok
+        displayMessage = if (result.ok) "Pantalla restaurada" else result.output
     }
 }

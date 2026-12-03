@@ -54,5 +54,5 @@ jobs:
           gh release create "darkmagic-v2-${{ github.run_number }}-${{ github.run_attempt }}" \
             DarkMagic-release.apk DarkMagic-debug.apk \
             --target "$GITHUB_SHA" --latest=false \
-            --title "Dark Magic 2.0 (build ${{ github.run_number }})" \
+            --title "Dark Magic 2.1 (build ${{ github.run_number }})" \
             --notes "APK de prueba. Instala DarkMagic-release.apk."

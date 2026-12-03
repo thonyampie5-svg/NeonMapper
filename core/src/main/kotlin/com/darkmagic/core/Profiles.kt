@@ -30,8 +30,11 @@ data class GameConfig(
     val doNotDisturb: Boolean = false,
     val orientation: Orientation = Orientation.SYSTEM,
     val reminderMinutes: Int = 0,
+    /** 100 = sin cambios; menor = modo píxel (resolución reducida). */
+    val pixelPercent: Int = 100,
+    val floatingMenu: Boolean = false,
 ) {
-    fun encode(): String = listOf(profile.name, doNotDisturb, orientation.name, reminderMinutes).joinToString("|")
+    fun encode(): String = listOf(profile.name, doNotDisturb, orientation.name, reminderMinutes, pixelPercent, floatingMenu).joinToString("|")
 
     companion object {
         fun decode(text: String?): GameConfig {
@@ -41,6 +44,8 @@ data class GameConfig(
                 doNotDisturb = p.getOrNull(1) == "true",
                 orientation = Orientation.from(p.getOrNull(2)),
                 reminderMinutes = p.getOrNull(3)?.toIntOrNull()?.coerceIn(0, 600) ?: 0,
+                pixelPercent = p.getOrNull(4)?.toIntOrNull()?.coerceIn(40, 100) ?: 100,
+                floatingMenu = p.getOrNull(5) == "true",
             )
         }
     }

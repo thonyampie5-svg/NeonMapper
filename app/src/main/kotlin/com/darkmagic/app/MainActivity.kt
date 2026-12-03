@@ -28,8 +28,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        model.store.endSession(this)
-        model.reloadApps()
+        model.onReturn()
         applyWindow()
     }
 

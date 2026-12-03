@@ -78,3 +78,12 @@ Sin Internet, sin almacenamiento, sin QUERY_ALL_PACKAGES, sin servicios permanen
 | Termux | Solo se usa, opcionalmente, para subir el proyecto a GitHub |
 
 No molestar, rotación y recordatorio por juego se restauran al volver a Dark Magic.
+
+## Novedades 2.1
+
+- Siempre en vertical. Logo propio nuevo.
+- Menú flotante, 6 miras con color, tamaño y posición X/Y.
+- Con Shizuku: macros de toques, saturación (solo reducir), modo píxel por juego, DPI de pantalla con reversión y velocidad del puntero.
+- No incluye filtro cartoon ni cambia la sensibilidad interna de los juegos.
+- Permisos nuevos: mostrarse sobre otras apps, servicio en primer plano (solo con el menú activo) y Shizuku (opcional).
+- Recuperación de pantalla: `wm size reset` y `wm density reset` eliminan cualquier cambio.

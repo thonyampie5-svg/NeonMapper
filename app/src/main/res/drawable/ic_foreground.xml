@@ -1,7 +1,13 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#FFFF1F3D" android:strokeWidth="4" android:fillColor="#00000000"
-        android:pathData="M54,24 L80,39 L80,69 L54,84 L28,69 L28,39 Z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M59,34 L42,57 L52,57 L48,75 L67,50 L56,50 Z" />
+    <!-- Alas -->
+    <path android:fillColor="#FF8A0A1E" android:pathData="M20,33 L41,42 L36,48 Z M18,47 L36,54 L33,60 Z M88,33 L67,42 L72,48 Z M90,47 L72,54 L75,60 Z" />
+    <!-- Gema -->
+    <path android:fillColor="#FFFF1F3D" android:pathData="M54,22 L74,45 L54,86 L34,45 Z" />
+    <path android:fillColor="#FF9E0B23" android:pathData="M54,22 L74,45 L54,86 Z" />
+    <path android:fillColor="#FF0A0A0D" android:pathData="M54,31 L67,46 L54,74 L41,46 Z" />
+    <!-- Destello -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M54,38 L57,49 L65,52 L57,55 L54,66 L51,55 L43,52 L51,49 Z" />
+    <path android:strokeColor="#FFC9CBD4" android:strokeWidth="1.5" android:fillColor="#00000000" android:pathData="M54,19 L77,45 L54,90 L31,45 Z" />
 </vector>

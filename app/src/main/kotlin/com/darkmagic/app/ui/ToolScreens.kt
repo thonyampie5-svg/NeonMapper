@@ -70,7 +70,7 @@ fun ToolScreen(model: AppViewModel, tool: Tool) {
                     Tool.TEMP -> TempTool(model)
                     Tool.DEVICE -> DeviceTool()
                     Tool.RESOLUTION -> ResolutionTool()
-                    Tool.DPI -> DpiTool()
+                    Tool.DPI -> DpiTool(model)
                     Tool.TOUCH -> TouchTool()
                     Tool.NETWORK -> NetworkTool()
                     Tool.BATTERY -> BatteryTool()
@@ -81,6 +81,12 @@ fun ToolScreen(model: AppViewModel, tool: Tool) {
                     Tool.MAINTENANCE -> MaintenanceTool()
                     Tool.COOLING -> CoolingTool(model)
                     Tool.SETTINGS -> SettingsTool(model)
+                    Tool.SHIZUKU -> ShizukuTool()
+                    Tool.FLOATING -> FloatingTool()
+                    Tool.CROSSHAIR -> CrosshairTool(model)
+                    Tool.VISUAL -> VisualTool(model)
+                    Tool.MACRO -> MacroTool(model)
+                    Tool.SENSITIVITY -> SensitivityTool()
                     Tool.GAMES -> Unit
                 }
                 Box(Modifier.height(8.dp))
@@ -294,7 +300,7 @@ private fun ResolutionTool() {
 }
 
 @Composable
-private fun DpiTool() {
+private fun DpiTool(model: AppViewModel) {
     val m = LocalContext.current.resources.displayMetrics
     val c = LocalContext.current.resources.configuration
     NeonPanel("Densidad") {
@@ -304,6 +310,7 @@ private fun DpiTool() {
         InfoRow("Ancho mínimo", "${c.smallestScreenWidthDp} dp")
         InfoRow("Escala de fuente", "${c.fontScale}")
     }
+    DensityPanel(model)
     SettingsButton("Ajustes de pantalla", Settings.ACTION_DISPLAY_SETTINGS)
 }
 

@@ -26,8 +26,17 @@ class CoreTest {
         assertNull(Metrics.frameStats(emptyList(), 60.0))
     }
 
+    @Test fun display() {
+        val s = Tweaks.parseDisplay("Physical size: 1080x2340", "Physical density: 450\nOverride density: 400")!!
+        assertEquals(400, s.density)
+        assertEquals((540 to 1170) to 200, Tweaks.pixelMode(s, 50))
+        assertNull(Tweaks.parseDisplay("x", "y"))
+        val points = listOf(TapPoint(1, 2), TapPoint(30, 40))
+        assertEquals(points, Tweaks.decodePoints(Tweaks.encodePoints(points)))
+    }
+
     @Test fun config() {
-        val c = GameConfig(Profile.BOOST, true, Orientation.LANDSCAPE, 45)
+        val c = GameConfig(Profile.BOOST, true, Orientation.LANDSCAPE, 45, 50, true)
         assertEquals(c, GameConfig.decode(c.encode()))
         assertEquals(GameConfig(), GameConfig.decode(null))
     }
