@@ -1,0 +1,18 @@
+DARK MAGIC - Cómo obtener el APK
+
+Opción A: Android Studio (PC)
+1. Descomprime el ZIP y abre la carpeta DarkMagic en Android Studio.
+2. Espera a que sincronice (necesita internet).
+3. Menú Build > Build APK(s).
+4. El archivo queda en app/build/outputs/apk/debug/app-debug.apk
+
+Opción B: GitHub (sin instalar programas)
+1. Crea un repositorio y sube TODO el contenido de la carpeta DarkMagic,
+   incluida la carpeta oculta .github
+2. Pestaña Actions > "Crear APK" > espera la marca verde.
+3. Abre la ejecución y descarga "DarkMagic-apk" (dentro está app-debug.apk).
+
+Instalar: copia el APK a la tablet, ábrelo y permite "instalar apps desconocidas".
+
+En la app: Santuario > "Añadir app instalada" para agregar tus juegos.
+"Iniciar juego" abre la app real. CPU, GPU, ventilador y ajustes son simulados.

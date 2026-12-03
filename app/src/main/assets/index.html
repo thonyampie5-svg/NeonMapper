@@ -1,0 +1,160 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0}[hidden]{display:none!important}</style></head><body><title>Dark Magic</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600;800&family=Chakra+Petch:wght@400;500;700&display=swap">
+<style>
+/* Layout: grimorio. Sello central, juegos como cartas abajo, panel en partida a pantalla completa. Un solo tema oscuro. */
+:root{color-scheme:dark;--bg:#0b0714;--panel:#171027;--line:#38275c;--ink:#efe9ff;--dim:#a294c4;--arc:#9d5cff;--soul:#4dffc3;
+--title:'Grenze Gotisch',Georgia,serif;--ui:'Chakra Petch',system-ui,sans-serif}
+body{background:radial-gradient(ellipse at 50% 30%,#2a1352 0,var(--bg) 65%) var(--bg);color:var(--ink);font-family:var(--ui);min-height:100%}
+*{box-sizing:border-box}
+.wrap{max-width:1100px;margin:auto;padding-block:14px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:9px 13px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--soul);outline-offset:2px}
+button[aria-pressed=true]{background:#3b1d75;border-color:var(--arc);box-shadow:0 0 14px #9d5cff77}
+header,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+h1{font:800 clamp(34px,6vw,52px)/1 var(--title);margin:0;margin-right:auto;text-shadow:0 0 18px var(--arc)}
+h2{font:600 30px var(--title);margin:0}
+.stat{font-variant-numeric:tabular-nums;color:var(--dim)}
+.stage{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:center}
+canvas{width:100%;max-width:380px;aspect-ratio:1;justify-self:center}
+.info{display:flex;flex-direction:column;gap:12px;min-width:0}
+#name{font:800 clamp(36px,6vw,60px)/1 var(--title);overflow-wrap:anywhere}
+.go{background:var(--arc);border:0;color:#12072a;font-weight:700;font-size:19px;padding:15px 30px;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%)}
+#games{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px}
+.card{flex:0 0 130px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center}
+.glyph{font:800 38px var(--title);color:var(--soul)}
+.note{color:var(--dim);font-size:13px;margin:0}
+#base,.box{background:var(--panel);border:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:10px}
+input[type=text],select{background:var(--bg);border:1px solid var(--line);padding:9px;border-radius:3px;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.grid button{min-height:68px;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.grid b{font-size:19px;color:var(--soul)}
+.gauges{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gauge{text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:50%/30%;padding:18px 6px}
+.gauge strong{display:block;font-size:clamp(28px,7vw,46px);font-variant-numeric:tabular-nums}
+label{display:flex;gap:10px;align-items:center;font-size:14px}
+label input,label select{flex:1;accent-color:var(--arc)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));background:#000d;border:1px solid var(--soul);padding:10px 18px;border-radius:30px;max-width:90vw;z-index:5}
+#hud{position:fixed;top:env(safe-area-inset-top,0px);right:10px;background:#000c;border:1px solid var(--line);padding:6px 10px;font-size:12px;z-index:4}
+@media(max-width:640px){.stage{grid-template-columns:1fr}canvas{max-width:240px}.info{align-items:center;text-align:center}}
+</style>
+<div class="wrap">
+<header><h1>Dark Magic</h1><span class="stat" id="clock"></span><span class="stat" id="batt"></span><button id="full">Pantalla completa</button></header>
+
+<main id="lobby" class="info">
+ <div class="stage">
+  <canvas id="sigil" width="600" height="600" aria-hidden="true"></canvas>
+  <div class="info">
+   <div id="name"></div><div class="stat" id="meta"></div>
+   <div><button class="go" id="start">Iniciar juego</button></div>
+  </div>
+ </div>
+ <div id="games" style="align-self:stretch"></div>
+</main>
+
+<section id="base" hidden>
+ <h2>Santuario</h2>
+ <label>Nombre de jugador <input type="text" id="player" value="Hechicero"></label>
+ <form class="row" id="add"><input type="text" id="newgame" placeholder="Nombre del juego" required><button>Añadir juego</button></form>
+ <div class="row" id="native" hidden><select id="apps"></select><button id="addapp">Añadir app instalada</button></div>
+ <button id="del">Quitar el juego seleccionado</button>
+ <p class="note" id="total"></p>
+</section>
+
+<section id="play" class="info" hidden>
+ <div class="row"><button id="home">Salir al vestíbulo</button><h2 id="playing" style="margin-right:auto"></h2><span class="stat" id="session"></span></div>
+ <div class="row stat"><span id="net"></span><span id="fanrpm"></span></div>
+ <div class="gauges">
+  <div class="gauge"><strong id="cpu"></strong>CPU · GHz</div>
+  <div class="gauge"><strong id="gpu"></strong>GPU · MHz</div>
+ </div>
+ <label>Rendimiento <select id="mode"><option>Ahorro</option><option selected>Equilibrado</option><option>Ascenso</option></select></label>
+ <label>Notificaciones <select id="notif"><option>Todas</option><option>Solo flotantes</option><option>Silenciadas</option></select></label>
+ <label>Brillo <input type="range" id="bright" min="30" max="100" value="100"></label>
+ <label>Volumen <input type="range" id="vol" min="0" max="100" value="50"></label>
+ <h2>Herramientas</h2><div class="grid" id="tools"></div>
+ <h2>Ajustes rápidos</h2><div class="grid" id="toggles"></div>
+ <div class="row"><a href="https://www.google.com" target="_blank" rel="noopener" style="color:var(--soul)">Navegador</a><a href="https://mail.google.com" target="_blank" rel="noopener" style="color:var(--soul)">Correo</a></div>
+</section>
+
+<nav class="row"><button id="tLobby" aria-pressed="true">Vestíbulo</button><button id="tBase" aria-pressed="false">Santuario</button><button id="music" aria-pressed="false">Música</button><button id="fan" aria-pressed="true">Ventilador</button></nav>
+<p class="note">CPU, GPU, red, ventilador y ajustes del equipo son simulados. Añade tus juegos en el Santuario.</p>
+</div>
+<div id="hud" hidden></div><div id="toast" role="status" hidden></div>
+<script>
+const $=id=>document.getElementById(id);
+let S={games:["Reino de Bloques","Mareas del Eco","Duelo de Coronas","Frente Táctico","Viajeros Astrales","Última Isla"].map(n=>({n,sec:0,last:null})),sel:0,player:"Hechicero",count:0,on:{wifi:1,hz:0,info:1,touch:1}};
+try{const d=JSON.parse(localStorage.getItem("darkmagic"));if(d&&d.games)S=d}catch(e){}
+const save=()=>{try{localStorage.setItem("darkmagic",JSON.stringify(S))}catch(e){}};
+let tm;function toast(t){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(tm);tm=setTimeout(()=>e.hidden=true,2200)}
+const fmt=s=>[s/3600,s/60%60,s%60].map(v=>String(Math.floor(v)).padStart(2,"0")).join(":");
+let playing=null,t0=0,rec=null,remind=null;
+
+function render(){
+ const box=$("games");box.textContent="";
+ S.games.forEach((g,i)=>{const b=document.createElement("button");b.className="card";b.setAttribute("aria-pressed",i===S.sel);
+  const a=document.createElement("span");a.className="glyph";a.textContent=g.n[0].toUpperCase();const n=document.createElement("span");n.textContent=g.n;b.append(a,n);
+  b.onclick=()=>{S.sel=i;save();render()};box.append(b)});
+ const g=S.games[S.sel];$("name").textContent=g?g.n:"Sin juegos";
+ $("meta").textContent=g?`Tiempo jugado ${fmt(g.sec)} · ${g.last?"Última vez "+g.last:"Sin sesiones todavía"}`:"Añade uno en el Santuario";
+ $("start").disabled=!g;$("player").value=S.player;
+ $("total").textContent=`${S.player}: ${S.games.length} juegos, ${fmt(S.games.reduce((a,g)=>a+g.sec,0))} jugadas.`;
+}
+function show(v){["lobby","base","play"].forEach(i=>$(i).hidden=i!==v);$("tLobby").setAttribute("aria-pressed",v==="lobby");$("tBase").setAttribute("aria-pressed",v==="base");document.querySelector("nav").hidden=v==="play"}
+$("tLobby").onclick=()=>show("lobby");$("tBase").onclick=()=>show("base");
+$("start").onclick=()=>{playing=S.games[S.sel];if(window.Droid&&playing.pkg&&!Droid.launch(playing.pkg)){playing=null;toast("No se pudo abrir la app");return}t0=Date.now();$("playing").textContent=playing.n;show("play");tick();toast("Motor de IA activado (simulado)")};
+$("home").onclick=()=>{playing.sec+=Math.floor((Date.now()-t0)/1000);playing.last=new Date().toLocaleDateString("es");playing=null;$("hud").hidden=true;document.body.style.filter="";save();render();show("lobby")};
+$("player").onchange=e=>{S.player=e.target.value||"Hechicero";save();render()};
+$("add").onsubmit=e=>{e.preventDefault();const n=$("newgame").value.trim();if(!n)return;S.games.push({n,sec:0,last:null});S.sel=S.games.length-1;$("newgame").value="";save();render();toast("Juego añadido")};
+$("del").onclick=()=>{if(!S.games.length)return;S.games.splice(S.sel,1);S.sel=0;save();render();toast("Juego quitado")};
+
+function tile(parent,icon,label,fn,pressed){const b=document.createElement("button");const i=document.createElement("b");i.textContent=icon;const s=document.createElement("span");s.textContent=label;b.append(i,s);if(pressed!==undefined)b.setAttribute("aria-pressed",pressed);b.onclick=()=>fn(b,s,i);parent.append(b)}
+const flip=(b)=>{const v=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",v);return v};
+const sw=(p,key,icon,label,msg)=>tile(p,icon,label,b=>{const v=flip(b);S.on[key]=v?1:0;save();toast(`${msg||label}: ${v?"activado":"desactivado"} (simulado)`)},!!S.on[key]);
+const T=$("tools"),Q=$("toggles");
+sw(T,"quality","◈","Calidad superior");
+tile(T,String(S.count),"Contador (+1)",(b,s,i)=>{i.textContent=++S.count;save()});
+tile(T,"↺0","Reiniciar contador",()=>{S.count=0;T.children[1].firstChild.textContent=0;save()});
+sw(T,"map","⌖","Mapeo de mando");sw(T,"wheel","✥","Ruedas de alta sensibilidad");sw(T,"free","⧉","Pantalla libre");sw(T,"plug","✦","Complementos");
+sw(Q,"wifi","≋","WiFi");sw(Q,"active","⇱","Modo activo");
+tile(Q,"60","Hz de pantalla",(b,s,i)=>{i.textContent={60:90,90:120,120:144,144:165,165:60}[i.textContent];toast(i.textContent+" Hz (simulado)")});
+tile(Q,"ⓘ","Info flotante",b=>{S.on.info=flip(b)?1:0;save();tick()},!!S.on.info);
+sw(Q,"replay","▷","Grabación al instante");sw(Q,"lock","⟳","Bloqueo de rotación");
+tile(Q,"●","Grabar pantalla",b=>{if(flip(b)){rec=Date.now();toast("Grabación simulada iniciada")}else{toast("Grabación simulada detenida: "+fmt((Date.now()-rec)/1000));rec=null}},false);
+tile(Q,"▲","Optimizar",()=>toast("Memoria optimizada (simulado)"));
+sw(Q,"touch","☝","Anti toques","Evitar toques accidentales");sw(Q,"bypass","ϟ","Carga directa");
+tile(Q,"⏰","Recordatorio 30 min",b=>{clearTimeout(remind);if(flip(b)){remind=setTimeout(()=>{toast("Llevas 30 minutos. Toma un descanso.");b.setAttribute("aria-pressed",false)},18e5);toast("Te avisaré en 30 minutos")}else toast("Recordatorio cancelado")},false);
+sw(Q,"pad","✚","Mando");
+$("mode").onchange=e=>{toast("Modo "+e.target.value+" (simulado)");tick()};
+$("notif").onchange=e=>toast("Notificaciones: "+e.target.value+" (simulado)");
+$("bright").oninput=e=>document.body.style.filter=`brightness(${e.target.value}%)`;
+$("vol").oninput=e=>{if(gain)gain.gain.value=e.target.value/2000};
+
+let ac,gain;$("music").onclick=e=>{if(flip(e.currentTarget)){ac=new AudioContext();gain=ac.createGain();gain.gain.value=$("vol").value/2000;gain.connect(ac.destination);[110,164.8,220.5].forEach(f=>{const o=ac.createOscillator();o.frequency.value=f;o.connect(gain);o.start()})}else{ac.close();gain=null}};
+$("fan").onclick=e=>{flip(e.currentTarget);tick()};
+$("full").onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();p?.catch(()=>toast("Pantalla completa no disponible aquí"));if(!p)toast("Pantalla completa no disponible aquí")};
+
+let battery="";navigator.getBattery?.().then(b=>{const u=()=>{battery="Batería "+Math.round(b.level*100)+"%";tick()};b.onlevelchange=u;u()}).catch(()=>{});
+function tick(){
+ $("clock").textContent=new Date().toLocaleTimeString("es",{hour:"2-digit",minute:"2-digit"});$("batt").textContent=battery;
+ if(!playing)return;const m={Ahorro:[2.1,220],Equilibrado:[2.9,540],"Ascenso":[3.5,900]}[$("mode").value];
+ const c=(m[0]+Math.random()*.15).toFixed(2),g=Math.round(m[1]+Math.random()*60),el=fmt((Date.now()-t0)/1000),n=(Math.random()*40).toFixed(1);
+ $("cpu").textContent=c;$("gpu").textContent=g;$("session").textContent="Sesión "+el;$("net").textContent=`Red ${n} KB/s (simulada)`;
+ $("fanrpm").textContent=$("fan").getAttribute("aria-pressed")==="true"?"Ventilador encendido":"Ventilador apagado";
+ $("hud").hidden=!S.on.info;$("hud").textContent=`${c} GHz · ${g} MHz · ${el}${rec?" · ● REC":""}`;
+}
+setInterval(tick,1000);
+
+const x=$("sigil").getContext("2d"),still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function draw(t){const a=still?0:t/6000;x.clearRect(0,0,600,600);x.save();x.translate(300,300);x.shadowColor="#9d5cff";x.shadowBlur=18;x.lineWidth=2;
+ [280,250,160].forEach((r,i)=>{x.strokeStyle=i===1?"#4dffc3":"#9d5cff";x.beginPath();x.arc(0,0,r,0,7);x.stroke()});
+ x.save();x.rotate(a);x.fillStyle="#efe9ff";x.font="26px serif";x.textAlign="center";[..."ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ"].forEach(ch=>{x.rotate(Math.PI/10);x.fillText(ch,0,-257)});x.restore();
+ x.rotate(-a*1.5);x.beginPath();for(let i=0;i<=7;i++){const q=i*3*Math.PI*2/7;x[i?"lineTo":"moveTo"](Math.sin(q)*245,-Math.cos(q)*245)}x.stroke();x.restore();
+ x.fillStyle="#0b0714";x.beginPath();x.arc(300,300,100,0,7);x.fill();x.fillStyle="#4dffc3";x.font="800 90px 'Grenze Gotisch',serif";x.textAlign="center";x.textBaseline="middle";x.fillText("DM",300,300);
+ if(!still)requestAnimationFrame(draw)}
+if(window.Droid){const list=JSON.parse(Droid.apps()).sort((a,b)=>a.n.localeCompare(b.n));list.forEach((a,i)=>$("apps").add(new Option(a.n,i)));$("native").hidden=false;$("full").hidden=true;
+ $("addapp").onclick=()=>{const a=list[$("apps").value];if(!a)return;S.games.push({n:a.n,pkg:a.pkg,sec:0,last:null});S.sel=S.games.length-1;save();render();toast("Añadido: "+a.n)}}
+render();tick();draw(0);document.fonts?.ready.then(()=>still&&draw(0));
+</script>
+</body></html>
