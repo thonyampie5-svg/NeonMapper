@@ -1,0 +1,9 @@
+package com.darkcat.app;
+
+interface IWmService {
+    void destroy() = 16777114;
+    String readSize() = 1;
+    String apply(int width, int height, int revertSeconds) = 2;
+    void confirm() = 3;
+    String reset() = 4;
+}

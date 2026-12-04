@@ -1,0 +1,25 @@
+<resources>
+  <string name="subtitle">Tela esticada</string>
+  <string name="multiplier">MULTIPLICADOR ATUAL</string>
+  <string name="nativ">NATIVA</string>
+  <string name="projection">PROJEÇÃO</string>
+  <string name="activate">Ativar</string>
+  <string name="restore">Restaurar</string>
+  <string name="authorize">Autorizar / abrir Shizuku</string>
+  <string name="need_shizuku">Instale e abra o app Shizuku</string>
+  <string name="shizuku_off">Shizuku não está ativo</string>
+  <string name="shizuku_ask">Shizuku não autorizado</string>
+  <string name="shizuku_ok">Shizuku autorizado</string>
+  <string name="mode">MODO DE PROJEÇÃO</string>
+  <string name="mode_stretch">Esticar lado maior</string>
+  <string name="mode_perf">Reduzir lado menor</string>
+  <string name="dark">Tema escuro</string>
+  <string name="language">Idioma</string>
+  <string name="keep_title">Manter esta resolução?</string>
+  <string name="keep_msg">Restaurando em %1$d s</string>
+  <string name="keep">Manter</string>
+  <string name="capture">Captura de problemas</string>
+  <string name="capture_start">Iniciar captura</string>
+  <string name="capture_stop">Parar e compartilhar</string>
+  <string name="capture_info">São registrados apenas eventos do Dark Cat, modelo do aparelho, versão do Android e resolução. Nada é enviado sem você compartilhar.</string>
+</resources>
