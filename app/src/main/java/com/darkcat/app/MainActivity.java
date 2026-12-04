@@ -1,176 +1,560 @@
 package com.darkcat.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.ServiceConnection;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.ColorStateList;
-import android.content.res.Configuration;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CountDownTimer;
-import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Set;
+import java.util.TreeSet;
 
 import rikka.shizuku.Shizuku;
 
+/** Interfaz horizontal estilo consola: categorias arriba, opciones a la izquierda, panel a la derecha. */
 public class MainActivity extends Activity {
     private static final int REQ = 7, REVERT_SECONDS = 15;
-    private static final int ACCENT = Color.parseColor("#19C99B");
+    private static final int[] CATEGORY = {R.string.cat_screen, R.string.cat_boost, R.string.cat_touch,
+            R.string.cat_float, R.string.cat_games, R.string.cat_settings};
+    private static final int[][] ITEMS = {
+            {R.string.it_stretch, R.string.it_mode},
+            {R.string.it_ram, R.string.it_anim, R.string.it_refresh, R.string.it_dnd, R.string.it_cache},
+            {R.string.it_presets, R.string.it_response, R.string.it_samsung, R.string.it_test},
+            {R.string.it_menu},
+            {R.string.it_library, R.string.it_add},
+            {R.string.it_shizuku, R.string.it_look, R.string.it_restore, R.string.capture}};
 
-    private final ExecutorService io = Executors.newSingleThreadExecutor();
-    private final StringBuilder log = new StringBuilder();
-    private SharedPreferences prefs;
-    private IWmService service;
-    private int[] nativeSize;
-    private boolean dark, stretch, binding, capturing;
-    private int progress;
-    private TextView factorView, nativeView, projView, statusView;
-    private Button activate, restore, captureButton;
+    private static boolean introShown, capturing;
+    private static final StringBuilder log = new StringBuilder();
+
+    private final Shell shell = Shell.get();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable changed = this::refresh;
+    private int category, item;
+    private WaveView wave;
+    private LinearLayout categories, items, panel;
+    private TextView status, factorView, sizeView, stateView, message;
+    private Button activate;
     private AlertDialog confirmDialog;
     private CountDownTimer countdown;
+    private boolean wantOverlay;
 
-    private final Shizuku.UserServiceArgs args = new Shizuku.UserServiceArgs(
-            new ComponentName("com.darkcat.app", WmService.class.getName()))
-            .daemon(false).processNameSuffix("wm").version(1);
-
-    private final ServiceConnection connection = new ServiceConnection() {
-        @Override public void onServiceConnected(ComponentName n, IBinder b) {
-            service = IWmService.Stub.asInterface(b);
-            note("service connected");
-            call(() -> service.readSize(), out -> {
-                nativeSize = Projection.parseNative(out);
-                refresh();
-            });
-        }
-        @Override public void onServiceDisconnected(ComponentName n) {
-            service = null; binding = false; refresh();
-        }
+    private final Runnable clock = new Runnable() {
+        @Override public void run() { refresh(); main.postDelayed(this, 2000); }
     };
 
-    private final Shizuku.OnBinderReceivedListener received = this::connect;
-    private final Shizuku.OnBinderDeadListener dead = () -> { service = null; binding = false; refresh(); };
-    private final Shizuku.OnRequestPermissionResultListener permission = (code, result) -> { connect(); refresh(); };
-
-    @Override protected void attachBaseContext(Context base) {
-        String lang = base.getSharedPreferences("darkcat", MODE_PRIVATE).getString("lang", "es");
-        Configuration c = new Configuration(base.getResources().getConfiguration());
-        c.setLocale(new Locale(lang));
-        super.attachBaseContext(base.createConfigurationContext(c));
-    }
+    @Override protected void attachBaseContext(Context base) { super.attachBaseContext(Ui.localized(base)); }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        prefs = getSharedPreferences("darkcat", MODE_PRIVATE);
-        dark = prefs.getBoolean("dark", true);
-        stretch = prefs.getBoolean("stretch", true);
-        progress = prefs.getInt("progress", 14);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (state != null) { category = state.getInt("category"); item = state.getInt("item"); }
         build();
-        Shizuku.addBinderReceivedListenerSticky(received);
-        Shizuku.addBinderDeadListener(dead);
-        Shizuku.addRequestPermissionResultListener(permission);
+        if (!introShown && Ui.prefs(this).getBoolean("intro", true)) addContentView(new IntroView(this), new FrameLayout.LayoutParams(-1, -1));
+        introShown = true;
+        shell.retain(this, changed);
     }
 
-    @Override protected void onResume() { super.onResume(); connect(); refresh(); }
+    @Override protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        b.putInt("category", category);
+        b.putInt("item", item);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        immersive();
+        wave.setRunning(true);
+        shell.connect();
+        main.post(clock);
+        if (wantOverlay && Settings.canDrawOverlays(this)) startOverlay();
+        wantOverlay = false;
+        if (CATEGORY[category] == R.string.cat_float) showPanel();
+    }
+
+    @Override protected void onPause() {
+        wave.setRunning(false);
+        main.removeCallbacks(clock);
+        super.onPause();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) immersive(); }
 
     @Override protected void onDestroy() {
-        Shizuku.removeBinderReceivedListener(received);
-        Shizuku.removeBinderDeadListener(dead);
-        Shizuku.removeRequestPermissionResultListener(permission);
         if (countdown != null) countdown.cancel();
         if (confirmDialog != null) confirmDialog.dismiss();
-        // Si queda una prueba sin confirmar, destroy() restaura la pantalla
-        if (binding) try { Shizuku.unbindUserService(args, connection, true); } catch (Exception ignored) {}
-        io.shutdown();
+        shell.release(changed);
         super.onDestroy();
     }
 
-    private boolean running() {
-        try { return Shizuku.pingBinder() && !Shizuku.isPreV11(); } catch (Exception e) { return false; }
+    @SuppressWarnings("deprecation")
+    private void immersive() {
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
 
-    private boolean granted() {
-        return running() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
-    }
+    // ---------- Estructura ----------
+    private void build() {
+        FrameLayout root = new FrameLayout(this);
+        wave = new WaveView(this);
+        root.addView(wave);
 
-    private void connect() {
-        if (granted() && service == null && !binding) {
-            try { binding = true; Shizuku.bindUserService(args, connection); }
-            catch (Exception e) { binding = false; note(e.toString()); }
+        LinearLayout page = column();
+        page.setPadding(dp(36), dp(10), dp(36), dp(10));
+
+        LinearLayout top = new LinearLayout(this);
+        TextView brand = Ui.text(this, "DARK CAT", 15);
+        brand.setLetterSpacing(.35f);
+        brand.setShadowLayer(14, 0, 0, Ui.NEON);
+        top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        status = Ui.text(this, "", 12);
+        top.addView(status);
+        page.addView(top);
+
+        categories = new LinearLayout(this);
+        categories.setGravity(Gravity.CENTER);
+        for (int i = 0; i < CATEGORY.length; i++) {
+            final int index = i;
+            LinearLayout tab = column();
+            tab.setGravity(Gravity.CENTER);
+            tab.setFocusable(true);
+            tab.setClickable(true);
+            tab.setBackground(Ui.selectable(this, 14));
+            tab.addView(new IconView(this, i), new LinearLayout.LayoutParams(dp(30), dp(30)));
+            TextView name = Ui.text(this, getString(CATEGORY[i]), 11);
+            name.setGravity(Gravity.CENTER);
+            name.setSingleLine();
+            tab.addView(name);
+            tab.setOnClickListener(v -> { category = index; item = 0; showCategory(); });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(60), 1);
+            p.setMargins(dp(5), dp(8), dp(5), dp(8));
+            categories.addView(tab, p);
         }
+        page.addView(categories);
+
+        LinearLayout body = new LinearLayout(this);
+        items = column();
+        ScrollView left = new ScrollView(this);
+        left.addView(items);
+        body.addView(left, new LinearLayout.LayoutParams(0, -1, 3));
+        panel = column();
+        panel.setPadding(dp(18), dp(12), dp(18), dp(16));
+        ScrollView right = new ScrollView(this);
+        right.setBackground(Ui.shape(this, Ui.dark(this) ? 0xB30C1418 : 0xD9FFFFFF, 0x6619C99B, 16));
+        right.addView(panel);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 7);
+        p.leftMargin = dp(14);
+        body.addView(right, p);
+        page.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        root.addView(page);
+        setContentView(root);
+        showCategory();
+    }
+
+    private void showCategory() {
+        for (int i = 0; i < categories.getChildCount(); i++) {
+            LinearLayout tab = (LinearLayout) categories.getChildAt(i);
+            boolean on = i == category;
+            tab.setSelected(on);
+            ((IconView) tab.getChildAt(0)).setColor(on ? Ui.ACCENT : Ui.fg(this));
+            tab.animate().scaleX(on ? 1.08f : 1f).scaleY(on ? 1.08f : 1f).setDuration(160);
+        }
+        items.removeAllViews();
+        for (int i = 0; i < ITEMS[category].length; i++) {
+            final int index = i;
+            Button b = Ui.button(this, getString(ITEMS[category][i]));
+            b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            b.setSelected(i == item);
+            b.setOnClickListener(v -> {
+                item = index;
+                for (int k = 0; k < items.getChildCount(); k++) items.getChildAt(k).setSelected(k == index);
+                showPanel();
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+            p.bottomMargin = dp(6);
+            items.addView(b, p);
+        }
+        showPanel();
+        items.setTranslationX(-dp(24));
+        items.setAlpha(0);
+        items.animate().translationX(0).alpha(1).setDuration(200);
+    }
+
+    private void showPanel() {
+        factorView = sizeView = stateView = null;
+        activate = null;
+        panel.removeAllViews();
+        int id = ITEMS[category][item];
+        TextView title = Ui.text(this, getString(id), 19);
+        title.setShadowLayer(10, 0, 0, Ui.ACCENT);
+        panel.addView(title);
+        message = Ui.text(this, "", 13);
+        message.setTextColor(Ui.ACCENT);
+
+        if (id == R.string.it_stretch) stretchPanel();
+        else if (id == R.string.it_mode) {
+            info(R.string.mode_info);
+            action(Ui.prefs(this).getBoolean("stretch", true) ? R.string.mode_stretch : R.string.mode_perf, v -> {
+                Ui.prefs(this).edit().putBoolean("stretch", !Ui.prefs(this).getBoolean("stretch", true)).apply();
+                showPanel();
+            });
+        } else if (id == R.string.it_ram) {
+            info(R.string.ram_info);
+            action(R.string.boost, v -> boost(null));
+        } else if (id == R.string.it_anim) {
+            info(R.string.anim_info);
+            LinearLayout r = row();
+            choice(r, getString(R.string.off), v -> animations("0"));
+            choice(r, "0.5x", v -> animations("0.5"));
+            choice(r, "1x", v -> animations("1"));
+        } else if (id == R.string.it_refresh) refreshPanel();
+        else if (id == R.string.it_dnd) {
+            info(R.string.dnd_info);
+            LinearLayout r = row();
+            choice(r, getString(R.string.dnd_on), v -> shell.dnd(this, true, this::report));
+            choice(r, getString(R.string.dnd_off), v -> shell.dnd(this, false, this::report));
+        } else if (id == R.string.it_cache) {
+            info(R.string.cache_info);
+            action(R.string.it_cache, v -> confirm(R.string.cache_info, () -> run("trim", "")));
+        } else if (id == R.string.it_presets) {
+            info(R.string.preset_info);
+            LinearLayout r = row();
+            choice(r, getString(R.string.preset_fast), v -> preset("300", "250"));
+            choice(r, getString(R.string.preset_ultra), v -> preset("200", "200"));
+            choice(r, getString(R.string.preset_normal), v -> preset("400", "300"));
+        } else if (id == R.string.it_response) {
+            info(R.string.response_info);
+            slider(R.string.long_press, "secure", "long_press_timeout", 200, 800, 50, 400);
+            slider(R.string.double_tap, "secure", "multi_press_timeout", 200, 500, 25, 300);
+            slider(R.string.pointer, "system", "pointer_speed", -7, 7, 1, 0);
+        } else if (id == R.string.it_samsung) samsungPanel();
+        else if (id == R.string.it_test) {
+            info(R.string.test_info);
+            panel.addView(new TouchTestView(this), new LinearLayout.LayoutParams(-1, dp(150)));
+            toggle(R.string.show_touches, "show_touches");
+            toggle(R.string.pointer_location, "pointer_location");
+        } else if (id == R.string.it_menu) {
+            info(R.string.menu_info);
+            action(OverlayService.active ? R.string.menu_stop : R.string.menu_start, v -> {
+                if (OverlayService.active) { stopService(new Intent(this, OverlayService.class)); main.postDelayed(this::showPanel, 300); }
+                else startOverlay();
+            });
+        } else if (id == R.string.it_library) libraryPanel();
+        else if (id == R.string.it_add) addPanel();
+        else if (id == R.string.it_shizuku) {
+            info(R.string.shizuku_info);
+            stateView = Ui.text(this, "", 15);
+            panel.addView(stateView);
+            action(R.string.authorize, v -> authorize());
+        } else if (id == R.string.it_look) lookPanel();
+        else if (id == R.string.it_restore) {
+            info(R.string.restore_info);
+            action(R.string.it_restore, v -> restoreEverything());
+        } else {
+            info(R.string.capture_info);
+            action(capturing ? R.string.capture_stop : R.string.capture_start, v -> toggleCapture());
+        }
+        panel.addView(message);
         refresh();
     }
 
-    private void authorize() {
-        if (!running()) {
-            Intent i = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
-            if (i != null) startActivity(i); else toast(getString(R.string.need_shizuku));
-        } else if (!granted()) {
-            Shizuku.requestPermission(REQ);
-        } else connect();
+    // ---------- Paneles ----------
+    private void stretchPanel() {
+        factorView = Ui.text(this, "", 38);
+        factorView.setTextColor(Ui.ACCENT);
+        panel.addView(factorView);
+        SeekBar bar = bar(29, Ui.prefs(this).getInt("progress", 14));
+        bar.setOnSeekBarChangeListener(new Seek() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
+                Ui.prefs(MainActivity.this).edit().putInt("progress", v).apply();
+                refresh();
+            }
+        });
+        panel.addView(bar);
+        sizeView = Ui.text(this, "", 14);
+        panel.addView(sizeView);
+        LinearLayout r = row();
+        activate = choice(r, getString(R.string.activate), v -> apply());
+        choice(r, getString(R.string.restore), v -> shell.reset(this::report));
+        stateView = Ui.text(this, "", 12);
+        panel.addView(stateView);
     }
 
-    private double factor() { return (101 + progress) / 100.0; }
+    private void refreshPanel() {
+        info(R.string.refresh_info);
+        TreeSet<Integer> rates = new TreeSet<>();
+        Display d = getWindowManager().getDefaultDisplay();
+        for (Display.Mode m : d.getSupportedModes()) rates.add(Math.round(m.getRefreshRate()));
+        panel.addView(Ui.text(this, getString(R.string.current_rate, Math.round(d.getRefreshRate())), 14));
+        LinearLayout r = row();
+        for (int hz : rates) choice(r, hz + " Hz", v -> {
+            // Primero el minimo bajo, para no dejar minimo > maximo durante el cambio
+            shell.put(this, "system", "min_refresh_rate", "0", a -> shell.put(this, "system", "peak_refresh_rate", String.valueOf(hz),
+                    b -> { if (b.startsWith("ERROR")) report(b); else shell.put(this, "system", "min_refresh_rate", String.valueOf(hz), this::report); }));
+        });
+    }
 
-    private void refresh() {
-        if (factorView == null) return;
-        factorView.setText(String.format(Locale.US, "%.2fx", factor()));
-        if (nativeSize == null) {
-            nativeView.setText("—"); projView.setText("—");
-        } else {
-            int[] p = Projection.compute(nativeSize, factor(), stretch);
-            nativeView.setText(nativeSize[0] + " × " + nativeSize[1]);
-            projView.setText(p[0] + " × " + p[1]);
+    private void samsungPanel() {
+        info(R.string.samsung_info);
+        LinearLayout r = row();
+        choice(r, getString(R.string.on), v -> samsungTouch("1"));
+        choice(r, getString(R.string.off), v -> samsungTouch("0"));
+        action(R.string.open_display, v -> open(new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
+    }
+
+    private void samsungTouch(String value) {
+        // Solo se escribe si el telefono ya tiene este ajuste
+        shell.exec("get", "system auto_adjust_touch", now -> {
+            if (now.equals("0") || now.equals("1")) shell.put(this, "system", "auto_adjust_touch", value, this::report);
+            else if (now.startsWith("ERROR")) report(now);
+            else say(getString(R.string.unsupported));
+        });
+    }
+
+    private void libraryPanel() {
+        info(R.string.library_info);
+        Set<String> games = games();
+        if (games.isEmpty()) {
+            action(R.string.it_add, v -> { item = 1; showCategory(); });
+            return;
         }
-        statusView.setText(!running() ? R.string.shizuku_off : !granted() ? R.string.shizuku_ask : R.string.shizuku_ok);
-        boolean ready = granted() && service != null && nativeSize != null;
-        activate.setEnabled(ready);
-        restore.setEnabled(granted() && service != null);
-        activate.setAlpha(ready ? 1f : .4f);
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        LinearLayout r = new LinearLayout(this);
+        PackageManager pm = getPackageManager();
+        for (String pkg : new TreeSet<>(games)) {
+            try {
+                LinearLayout card = column();
+                card.setGravity(Gravity.CENTER);
+                card.setFocusable(true);
+                card.setClickable(true);
+                card.setBackground(Ui.selectable(this, 14));
+                card.setPadding(dp(8), dp(10), dp(8), dp(10));
+                ImageView icon = new ImageView(this);
+                icon.setImageDrawable(pm.getApplicationIcon(pkg));
+                card.addView(icon, new LinearLayout.LayoutParams(dp(58), dp(58)));
+                CharSequence label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
+                TextView name = Ui.text(this, label, 12);
+                name.setGravity(Gravity.CENTER);
+                name.setMaxLines(2);
+                card.addView(name);
+                card.setOnClickListener(v -> gameMenu(pkg, label));
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(110), dp(130));
+                p.setMargins(0, dp(10), dp(10), dp(6));
+                r.addView(card, p);
+            } catch (PackageManager.NameNotFoundException gone) {
+                Set<String> left = games();
+                left.remove(pkg);
+                Ui.prefs(this).edit().putStringSet("games", left).apply();
+            }
+        }
+        scroll.addView(r);
+        panel.addView(scroll);
+    }
+
+    private Set<String> games() { return new HashSet<>(Ui.prefs(this).getStringSet("games", Collections.emptySet())); }
+
+    private void gameMenu(String pkg, CharSequence label) {
+        String[] options = {getString(R.string.play), getString(R.string.play_boost), getString(R.string.game_perf),
+                getString(R.string.game_std), getString(R.string.compile), getString(R.string.remove)};
+        new AlertDialog.Builder(this).setTitle(label).setItems(options, (d, which) -> {
+            if (which == 0) launch(pkg);
+            else if (which == 1) { if (shell.ready()) boost(() -> { startOverlayIfAllowed(); launch(pkg); }); else say(getString(R.string.need_ready)); }
+            else if (which == 2) run("game_perf", pkg);
+            else if (which == 3) run("game_std", pkg);
+            else if (which == 4) { say(getString(R.string.compiling)); shell.exec("compile", pkg, this::output); }
+            else {
+                Set<String> g = games();
+                g.remove(pkg);
+                Ui.prefs(this).edit().putStringSet("games", g).apply();
+                showPanel();
+            }
+        }).show();
+    }
+
+    private void launch(String pkg) {
+        Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (i != null) startActivity(i);
+    }
+
+    private void addPanel() {
+        info(R.string.add_info);
+        PackageManager pm = getPackageManager();
+        List<ResolveInfo> apps = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+        Collections.sort(apps, new ResolveInfo.DisplayNameComparator(pm));
+        Set<String> seen = new HashSet<>();
+        for (ResolveInfo app : apps) {
+            String pkg = app.activityInfo.packageName;
+            if (pkg.equals(getPackageName()) || !seen.add(pkg)) continue;
+            CharSequence label = app.loadLabel(pm);
+            Button b = action(0, null);
+            b.setText((games().contains(pkg) ? "✓  " : "+  ") + label);
+            b.setOnClickListener(v -> {
+                Set<String> g = games();
+                if (!g.remove(pkg)) g.add(pkg);
+                Ui.prefs(this).edit().putStringSet("games", g).apply();
+                b.setText((g.contains(pkg) ? "✓  " : "+  ") + label);
+            });
+        }
+    }
+
+    private void lookPanel() {
+        action(Ui.dark(this) ? R.string.theme_light : R.string.theme_dark, v -> {
+            Ui.prefs(this).edit().putBoolean("dark", !Ui.dark(this)).apply();
+            recreate();
+        });
+        boolean intro = Ui.prefs(this).getBoolean("intro", true);
+        action(intro ? R.string.intro_off : R.string.intro_on, v -> {
+            Ui.prefs(this).edit().putBoolean("intro", !intro).apply();
+            showPanel();
+        });
+        action(R.string.language, v -> {
+            String[] codes = {"es", "en", "pt"};
+            new AlertDialog.Builder(this).setItems(new String[]{"Español", "English", "Português"}, (d, which) -> {
+                Ui.prefs(this).edit().putString("lang", codes[which]).apply();
+                boolean menu = OverlayService.active;
+                if (menu) stopService(new Intent(this, OverlayService.class));
+                recreate();
+            }).show();
+        });
+    }
+
+    // ---------- Acciones ----------
+    private void run(String actionName, String arg) { shell.exec(actionName, arg, this::output); }
+
+    private void output(String out) {
+        note(out);
+        say(out.isEmpty() ? getString(R.string.done) : out);
+    }
+
+    private void report(String out) {
+        note(out);
+        say(out.startsWith("ERROR") ? getString(R.string.failed) + "\n" + out : getString(R.string.done));
+    }
+
+    private void say(String s) {
+        if (message != null && message.getParent() != null) message.setText(s);
+        toast(s.length() > 160 ? s.substring(0, 160) : s);
+    }
+
+    private void boost(Runnable then) {
+        long before = Ui.freeMb(this);
+        shell.exec("kill_all", "", out -> {
+            if (out.startsWith("ERROR")) { report(out); return; }
+            main.postDelayed(() -> {
+                if (isDestroyed()) return;
+                say(getString(R.string.boost_done, before, Ui.freeMb(this)));
+                if (then != null) then.run();
+            }, 1200);
+        });
+    }
+
+    private void animations(String value) {
+        shell.put(this, "global", "window_animation_scale", value, a -> {
+            if (a.startsWith("ERROR")) { report(a); return; }
+            shell.put(this, "global", "transition_animation_scale", value, b -> {
+                if (b.startsWith("ERROR")) { report(b); return; }
+                shell.put(this, "global", "animator_duration_scale", value, this::report);
+            });
+        });
+    }
+
+    private void preset(String longPress, String multiPress) {
+        shell.put(this, "secure", "long_press_timeout", longPress, a -> {
+            if (a.startsWith("ERROR")) report(a);
+            else shell.put(this, "secure", "multi_press_timeout", multiPress, this::report);
+        });
+    }
+
+    private void restoreEverything() {
+        if (!shell.ready()) { say(getString(R.string.need_ready)); return; }
+        shell.restoreAll(this, a -> shell.reset(b -> report(a.startsWith("ERROR") ? a : b)));
+    }
+
+    private void authorize() {
+        if (!shell.running()) {
+            Intent i = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+            if (i != null) startActivity(i); else say(getString(R.string.need_shizuku));
+        } else if (!shell.granted()) {
+            Shizuku.requestPermission(REQ);
+        } else shell.connect();
+    }
+
+    private void startOverlayIfAllowed() {
+        if (Settings.canDrawOverlays(this)) startForegroundService(new Intent(this, OverlayService.class));
+    }
+
+    private void startOverlay() {
+        if (!Settings.canDrawOverlays(this)) {
+            wantOverlay = true;
+            open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        startOverlayIfAllowed();
+        main.postDelayed(this::showPanel, 300);
+    }
+
+    private void open(Intent i) {
+        try { startActivity(i); } catch (Exception e) { say(e.toString()); }
     }
 
     private void apply() {
-        if (service == null || nativeSize == null) return;
-        int[] p = Projection.compute(nativeSize, factor(), stretch);
+        if (!shell.ready() || shell.nativeSize == null) return;
+        int[] p = projection();
         note("apply " + p[0] + "x" + p[1]);
-        call(() -> service.apply(p[0], p[1], REVERT_SECONDS), out -> {
-            if (out.startsWith("ERROR")) { toast(out); return; }
-            askToKeep();
+        shell.apply(p[0], p[1], REVERT_SECONDS, out -> {
+            if (out.startsWith("ERROR")) report(out);
+            else if (!isDestroyed()) askToKeep();
         });
     }
+
+    private int[] projection() {
+        return Projection.compute(shell.nativeSize, factor(), Ui.prefs(this).getBoolean("stretch", true));
+    }
+
+    private double factor() { return (101 + Ui.prefs(this).getInt("progress", 14)) / 100.0; }
 
     private void askToKeep() {
         confirmDialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.keep_title)
                 .setMessage(getString(R.string.keep_msg, REVERT_SECONDS))
                 .setCancelable(false)
-                .setPositiveButton(R.string.keep, (d, w) -> {
-                    countdown.cancel();
-                    call(() -> { service.confirm(); return ""; }, o -> note("confirmed"));
-                })
-                .setNegativeButton(R.string.restore, (d, w) -> { countdown.cancel(); reset(); })
+                .setPositiveButton(R.string.keep, (d, w) -> { countdown.cancel(); shell.confirm(); note("confirmed"); })
+                .setNegativeButton(R.string.restore, (d, w) -> { countdown.cancel(); shell.reset(this::report); })
                 .show();
         countdown = new CountDownTimer(REVERT_SECONDS * 1000L, 1000) {
             @Override public void onTick(long ms) { confirmDialog.setMessage(getString(R.string.keep_msg, (int) (ms / 1000) + 1)); }
@@ -178,43 +562,41 @@ public class MainActivity extends Activity {
         }.start();
     }
 
-    private void reset() {
-        if (service == null) return;
-        call(() -> service.reset(), out -> { note("reset"); if (out.startsWith("ERROR")) toast(out); });
-    }
-
-    private interface Job { String run() throws Exception; }
-    private interface Done { void accept(String out); }
-
-    private void call(Job job, Done done) {
-        io.execute(() -> {
-            String result;
-            try { result = job.run(); } catch (Exception e) { result = "ERROR: " + e; }
-            final String out = result;
-            runOnUiThread(() -> {
-                if (isDestroyed()) return;
-                if (out.startsWith("ERROR")) note(out);
-                done.accept(out);
-            });
-        });
+    private void refresh() {
+        if (status == null || isDestroyed()) return;
+        String state = getString(!shell.running() ? R.string.shizuku_off : !shell.granted() ? R.string.shizuku_ask : R.string.shizuku_ok);
+        status.setText(new SimpleDateFormat("HH:mm", Locale.US).format(new Date()) + "   RAM " + Ui.freeMb(this) + " MB   " + Ui.battery(this)
+                + (shell.ready() ? "   ● Shizuku" : "   ○ Shizuku"));
+        if (stateView != null) stateView.setText(state);
+        if (factorView != null) factorView.setText(String.format(Locale.US, "%.2fx", factor()));
+        if (sizeView != null) {
+            if (shell.nativeSize == null) sizeView.setText(getString(R.string.nativ) + ": —");
+            else {
+                int[] p = projection();
+                sizeView.setText(getString(R.string.nativ) + ": " + shell.nativeSize[0] + " × " + shell.nativeSize[1]
+                        + "     " + getString(R.string.projection) + ": " + p[0] + " × " + p[1]);
+            }
+        }
+        if (activate != null) {
+            boolean ready = shell.ready() && shell.nativeSize != null;
+            activate.setEnabled(ready);
+            activate.setAlpha(ready ? 1f : .4f);
+        }
     }
 
     // ---------- Captura de problemas: solo eventos de esta app, y solo si el usuario la inicia ----------
     private void toggleCapture() {
         if (!capturing) {
-            new AlertDialog.Builder(this).setTitle(R.string.capture).setMessage(R.string.capture_info)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.capture_start, (d, w) -> {
-                        capturing = true; log.setLength(0);
-                        note(Build.MANUFACTURER + " " + Build.MODEL + " / Android " + Build.VERSION.RELEASE);
-                        if (nativeSize != null) note("native " + nativeSize[0] + "x" + nativeSize[1]);
-                        captureButton.setText(R.string.capture_stop);
-                    }).show();
+            capturing = true;
+            log.setLength(0);
+            note(Build.MANUFACTURER + " " + Build.MODEL + " / Android " + Build.VERSION.RELEASE);
+            if (shell.nativeSize != null) note("native " + shell.nativeSize[0] + "x" + shell.nativeSize[1]);
+            showPanel();
         } else {
             capturing = false;
-            captureButton.setText(R.string.capture_start);
             Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, log.toString());
             startActivity(Intent.createChooser(i, getString(R.string.capture)));
+            showPanel();
         }
     }
 
@@ -222,89 +604,91 @@ public class MainActivity extends Activity {
         if (capturing) log.append(new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date())).append(' ').append(s).append('\n');
     }
 
-    // ---------- Interfaz ----------
-    private void build() {
-        int bg = Color.parseColor(dark ? "#0B0E11" : "#F3F6F7");
-        getWindow().setStatusBarColor(bg);
-        getWindow().setNavigationBarColor(bg);
-        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-
-        LinearLayout root = column();
-        root.setPadding(dp(20), dp(24), dp(20), dp(24));
-
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.logo);
-        root.addView(logo, new LinearLayout.LayoutParams(-1, dp(110)));
-        TextView title = text("DARK CAT", 32, true);
-        title.setGravity(Gravity.CENTER);
-        root.addView(title);
-        TextView sub = text(getString(R.string.subtitle), 13, false);
-        sub.setGravity(Gravity.CENTER);
-        root.addView(sub);
-
-        LinearLayout main = card(root);
-        main.addView(text(getString(R.string.multiplier), 12, true));
-        factorView = text("", 44, true);
-        main.addView(factorView);
-        SeekBar bar = new SeekBar(this);
-        bar.setMax(29);
-        bar.setProgress(progress);
-        bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
-        bar.setThumbTintList(ColorStateList.valueOf(ACCENT));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int v, boolean user) { progress = v; prefs.edit().putInt("progress", v).apply(); refresh(); }
-            @Override public void onStartTrackingTouch(SeekBar s) {}
-            @Override public void onStopTrackingTouch(SeekBar s) {}
-        });
-        main.addView(bar);
-        main.addView(text(getString(R.string.nativ), 12, false));
-        nativeView = text("", 18, true);
-        main.addView(nativeView);
-        main.addView(text(getString(R.string.projection), 12, false));
-        projView = text("", 18, true);
-        main.addView(projView);
-        activate = button(main, R.string.activate, v -> apply());
-        restore = button(main, R.string.restore, v -> reset());
-
-        LinearLayout shizuku = card(root);
-        statusView = text("", 14, true);
-        shizuku.addView(statusView);
-        button(shizuku, R.string.authorize, v -> authorize());
-
-        LinearLayout settings = card(root);
-        settings.addView(text(getString(R.string.mode), 12, true));
-        button(settings, stretch ? R.string.mode_stretch : R.string.mode_perf, v -> {
-            stretch = !stretch;
-            prefs.edit().putBoolean("stretch", stretch).apply();
-            ((Button) v).setText(stretch ? R.string.mode_stretch : R.string.mode_perf);
-            refresh();
-        });
-        Switch theme = new Switch(this);
-        theme.setText(R.string.dark);
-        theme.setTextColor(fg());
-        theme.setChecked(dark);
-        theme.setPadding(0, dp(14), 0, dp(6));
-        theme.setOnCheckedChangeListener((b, on) -> { dark = on; prefs.edit().putBoolean("dark", on).apply(); build(); });
-        settings.addView(theme);
-        button(settings, R.string.language, v -> {
-            String[] codes = {"es", "en", "pt"};
-            new AlertDialog.Builder(this).setItems(new String[]{"Español", "English", "Português"}, (d, which) -> {
-                prefs.edit().putString("lang", codes[which]).apply();
-                recreate();
-            }).show();
-        });
-        captureButton = button(settings, capturing ? R.string.capture_stop : R.string.capture_start, v -> toggleCapture());
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(bg);
-        scroll.setFillViewport(true);
-        scroll.addView(root);
-        setContentView(scroll);
-        refresh();
+    // ---------- Piezas ----------
+    private abstract static class Seek implements SeekBar.OnSeekBarChangeListener {
+        @Override public void onStartTrackingTouch(SeekBar s) {}
+        @Override public void onStopTrackingTouch(SeekBar s) {}
     }
 
-    private int fg() { return Color.parseColor(dark ? "#EAF2F0" : "#101617"); }
-    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    private SeekBar bar(int max, int progress) {
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(max);
+        bar.setProgress(progress);
+        bar.setProgressTintList(ColorStateList.valueOf(Ui.ACCENT));
+        bar.setThumbTintList(ColorStateList.valueOf(Ui.NEON));
+        bar.setPadding(dp(16), dp(10), dp(16), dp(10));
+        return bar;
+    }
+
+    private void slider(int label, String ns, String key, int min, int max, int step, int start) {
+        TextView t = Ui.text(this, getString(label) + ": " + start, 13);
+        panel.addView(t);
+        SeekBar bar = bar((max - min) / step, (start - min) / step);
+        final boolean[] touched = {false};
+        bar.setOnSeekBarChangeListener(new Seek() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
+                t.setText(getString(label) + ": " + (min + v * step));
+                if (user) touched[0] = true;
+            }
+        });
+        panel.addView(bar);
+        action(R.string.apply, v -> shell.put(this, ns, key, String.valueOf(min + bar.getProgress() * step), this::report));
+        // Muestra el valor actual del telefono, salvo que el usuario ya haya movido la barra
+        shell.exec("get", ns + " " + key, now -> {
+            try {
+                int value = (int) Double.parseDouble(now);
+                if (!touched[0]) {
+                    bar.setProgress((value - min) / step);
+                    t.setText(getString(label) + ": " + value);
+                }
+            } catch (NumberFormatException unset) { /* se queda el valor por defecto */ }
+        });
+    }
+
+    private void toggle(int label, String key) {
+        LinearLayout r = row();
+        choice(r, getString(label) + ": " + getString(R.string.on), v -> shell.put(this, "system", key, "1", this::report));
+        choice(r, getString(R.string.off), v -> shell.put(this, "system", key, "0", this::report));
+    }
+
+    private void confirm(int text, Runnable yes) {
+        new AlertDialog.Builder(this).setMessage(text)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, w) -> yes.run()).show();
+    }
+
+    private void info(int res) {
+        TextView t = Ui.text(this, getString(res), 13);
+        t.setAlpha(.82f);
+        t.setPadding(0, dp(6), 0, dp(8));
+        panel.addView(t);
+    }
+
+    private Button action(int label, View.OnClickListener click) {
+        Button b = Ui.button(this, label == 0 ? "" : getString(label));
+        b.setOnClickListener(click);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(8);
+        panel.addView(b, p);
+        return b;
+    }
+
+    private LinearLayout row() {
+        LinearLayout r = new LinearLayout(this);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(8);
+        panel.addView(r, p);
+        return r;
+    }
+
+    private Button choice(LinearLayout r, String label, View.OnClickListener click) {
+        Button b = Ui.button(this, label);
+        b.setOnClickListener(click);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1);
+        p.rightMargin = dp(8);
+        r.addView(b, p);
+        return b;
+    }
 
     private LinearLayout column() {
         LinearLayout l = new LinearLayout(this);
@@ -312,39 +696,6 @@ public class MainActivity extends Activity {
         return l;
     }
 
-    private LinearLayout card(LinearLayout parent) {
-        LinearLayout c = column();
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.parseColor(dark ? "#151B1F" : "#FFFFFF"));
-        g.setCornerRadius(dp(18));
-        c.setBackground(g);
-        c.setPadding(dp(18), dp(16), dp(18), dp(16));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.topMargin = dp(16);
-        parent.addView(c, p);
-        return c;
-    }
-
-    private TextView text(String s, int sp, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(sp);
-        t.setTextColor(fg());
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
-        return t;
-    }
-
-    private Button button(LinearLayout parent, int label, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setTextColor(Color.parseColor("#04140F"));
-        b.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
-        b.setOnClickListener(click);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.topMargin = dp(8);
-        parent.addView(b, p);
-        return b;
-    }
-
-    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
+    private int dp(int v) { return Ui.dp(this, v); }
+    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
 }

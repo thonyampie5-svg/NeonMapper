@@ -7,7 +7,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
-/** Se ejecuta con permisos de shell a traves de Shizuku. Solo usa "wm size". */
+/** Se ejecuta con permisos de shell a traves de Shizuku. Usa "wm size" y las acciones de Tweaks. */
 public class WmService extends IWmService.Stub {
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
     private ScheduledFuture<?> revert;
@@ -36,6 +36,11 @@ public class WmService extends IWmService.Stub {
     @Override public synchronized String reset() {
         cancel();
         return run("wm", "size", "reset");
+    }
+
+    @Override public String exec(String action, String arg) {
+        String[] cmd = Tweaks.command(action, arg);
+        return cmd == null ? "ERROR: action" : run(cmd);
     }
 
     private void cancel() {

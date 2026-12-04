@@ -1,23 +1,21 @@
-# Dark Cat
+# Dark Cat 2.0
 
-Pantalla estirada para Android 8+ usando Shizuku (sin root).
+Panel de juego horizontal para Android 8+ usando Shizuku (sin root).
 
-## Obtener el APK (GitHub Actions)
-1. Crea un repositorio en github.com y sube TODO el contenido de esta carpeta, incluida `.github`.
-2. Abre la pestana **Actions** > **Compilar APK** (si no arranco sola: **Run workflow**).
-3. Al terminar, descarga el artefacto **DarkCat-apk**; dentro esta `app-debug.apk`.
+- Pantalla de entrada e interfaz horizontal estilo consola
+- Menu flotante: memoria, temperatura de bateria, cronometro, liberar RAM, no molestar, mira, pantalla estirada
+- Optimizadores: memoria, animaciones, tasa de refresco, no molestar, caches
+- Tactil: perfiles de pulsacion larga / doble toque, ajuste Samsung (experimental), prueba tactil
+- Biblioteca de juegos
 
-Si la carpeta `.github` no se sube desde el telefono, crea el archivo a mano con
-**Add file > Create new file**, nombre `.github/workflows/apk.yml`, y pega su contenido.
-
-Alternativa: abrir la carpeta en Android Studio > Build > Build APK.
+## Obtener el APK
+GitHub Actions compila cada push a la rama `dark-cat` y publica `DarkCat.apk` en Releases.
 
 ## Uso
 1. Instala Shizuku e inicialo (depuracion inalambrica en Android 11+).
-2. Abre Dark Cat > Autorizar.
-3. Elige el multiplicador (1.01x a 1.30x) y pulsa Activar.
-4. Pulsa Mantener antes de 15 s; si no, la pantalla se restaura sola.
+2. Abre Dark Cat > Sistema > Shizuku > Autorizar.
+3. Para el menu flotante, concede "mostrar sobre otras apps".
 
 ## Emergencia
-El cambio puede persistir tras reiniciar. Para deshacerlo: boton Restaurar, o
-`adb shell wm size reset`.
+Sistema > Restaurar todo, o `adb shell wm size reset`.
+Usa "Restaurar todo" antes de desinstalar.

@@ -6,4 +6,5 @@ interface IWmService {
     String apply(int width, int height, int revertSeconds) = 2;
     void confirm() = 3;
     String reset() = 4;
+    String exec(String action, String arg) = 5;
 }
