@@ -23,12 +23,11 @@ final class IntroView extends FrameLayout {
         col.setGravity(Gravity.CENTER);
         ImageView logo = new ImageView(c);
         logo.setImageResource(R.drawable.logo);
-        col.addView(logo, new LinearLayout.LayoutParams(Ui.dp(c, 130), Ui.dp(c, 130)));
+        col.addView(logo, new LinearLayout.LayoutParams(Ui.dp(c, 230), Ui.dp(c, 230)));
         TextView name = Ui.text(c, "DARK CAT", 34);
         name.setLetterSpacing(.45f);
         name.setGravity(Gravity.CENTER);
         name.setShadowLayer(24, 0, 0, Ui.NEON);
-        col.addView(name);
         TextView hint = Ui.text(c, c.getString(R.string.tap_start), 12);
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(0, Ui.dp(c, 22), 0, 0);
@@ -37,8 +36,6 @@ final class IntroView extends FrameLayout {
         if (ValueAnimator.areAnimatorsEnabled()) {
             logo.setAlpha(0f); logo.setScaleX(.6f); logo.setScaleY(.6f);
             logo.animate().alpha(1).scaleX(1).scaleY(1).setStartDelay(300).setDuration(900);
-            name.setAlpha(0f);
-            name.animate().alpha(1).setStartDelay(900).setDuration(900);
             hint.setAlpha(0f);
             hint.animate().alpha(.8f).setStartDelay(1800).setDuration(600);
         }
