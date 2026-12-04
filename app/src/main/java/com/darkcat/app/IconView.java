@@ -9,7 +9,7 @@ import android.view.View;
 
 /** Iconos propios de las categorias, dibujados con lineas. */
 final class IconView extends View {
-    static final int SCREEN = 0, BOOST = 1, TOUCH = 2, FLOAT = 3, GAMES = 4, SETTINGS = 5;
+    static final int SCREEN = 0, BOOST = 1, TOUCH = 2, FLOAT = 3, GAMES = 4, SETTINGS = 5, HOME = 6, APPS = 7;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int icon;
 
@@ -52,6 +52,14 @@ final class IconView extends View {
                 c.drawRoundRect(new RectF(2, 7, 22, 18), 5.5f, 5.5f, p);
                 q.moveTo(6, 12.5f); q.lineTo(10, 12.5f); q.moveTo(8, 10.5f); q.lineTo(8, 14.5f);
                 c.drawCircle(15.5f, 11.5f, .8f, p); c.drawCircle(17.8f, 13.8f, .8f, p);
+                break;
+            case HOME:
+                q.moveTo(3, 11); q.lineTo(12, 3); q.lineTo(21, 11); q.moveTo(5.5f, 9.5f); q.lineTo(5.5f, 21); q.lineTo(18.5f, 21); q.lineTo(18.5f, 9.5f);
+                q.moveTo(10, 21); q.lineTo(10, 14); q.lineTo(14, 14); q.lineTo(14, 21);
+                break;
+            case APPS:
+                c.drawRoundRect(new RectF(3, 3, 10, 10), 2, 2, p); c.drawRoundRect(new RectF(14, 3, 21, 10), 2, 2, p);
+                c.drawRoundRect(new RectF(3, 14, 10, 21), 2, 2, p); c.drawRoundRect(new RectF(14, 14, 21, 21), 2, 2, p);
                 break;
             default:
                 q.moveTo(3, 6); q.lineTo(21, 6); q.moveTo(3, 12); q.lineTo(21, 12); q.moveTo(3, 18); q.lineTo(21, 18);

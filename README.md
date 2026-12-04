@@ -1,4 +1,4 @@
-# Dark Cat 2.0
+# Dark Cat 3.0
 
 Panel de juego horizontal para Android 8+ usando Shizuku (sin root).
 
@@ -6,7 +6,12 @@ Panel de juego horizontal para Android 8+ usando Shizuku (sin root).
 - Menu flotante: memoria, temperatura de bateria, cronometro, liberar RAM, no molestar, mira, pantalla estirada
 - Optimizadores: memoria, animaciones, tasa de refresco, no molestar, caches
 - Tactil: perfiles de pulsacion larga / doble toque, ajuste Samsung (experimental), prueba tactil
-- Biblioteca de juegos
+- Inicio estilo PS5: mosaicos con los iconos de tus juegos, Jugar / Booster y jugar
+- Lista de apps con iconos, busqueda y boton ABRIR
+- Game Booster: anillo de RAM, liberar RAM, No molestar, modo rendimiento, animaciones (reversible)
+- Sesion protegida: pantalla estirada al jugar y restaurada al salir del juego
+- Menu flotante con multiplicador 1.01x-1.30x
+- Logo nuevo
 
 ## Obtener el APK
 GitHub Actions compila cada push a la rama `dark-cat` y publica `DarkCat.apk` en Releases.

@@ -16,7 +16,13 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.Display;
+import android.graphics.drawable.Drawable;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -37,6 +43,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 import rikka.shizuku.Shizuku;
@@ -44,15 +51,25 @@ import rikka.shizuku.Shizuku;
 /** Interfaz horizontal estilo consola: categorias arriba, opciones a la izquierda, panel a la derecha. */
 public class MainActivity extends Activity {
     private static final int REQ = 7, REVERT_SECONDS = 15;
-    private static final int[] CATEGORY = {R.string.cat_screen, R.string.cat_boost, R.string.cat_touch,
-            R.string.cat_float, R.string.cat_games, R.string.cat_settings};
+    private static final int[] CATEGORY = {R.string.cat_home, R.string.cat_boost, R.string.cat_screen, R.string.cat_touch,
+            R.string.cat_float, R.string.cat_apps, R.string.cat_settings};
+    private static final int[] ICON = {IconView.HOME, IconView.BOOST, IconView.SCREEN, IconView.TOUCH,
+            IconView.FLOAT, IconView.APPS, IconView.SETTINGS};
     private static final int[][] ITEMS = {
+            {},
+            {R.string.it_booster, R.string.it_ram, R.string.it_anim, R.string.it_refresh, R.string.it_dnd, R.string.it_cache},
             {R.string.it_stretch, R.string.it_mode},
-            {R.string.it_ram, R.string.it_anim, R.string.it_refresh, R.string.it_dnd, R.string.it_cache},
             {R.string.it_presets, R.string.it_response, R.string.it_samsung, R.string.it_test},
             {R.string.it_menu},
-            {R.string.it_library, R.string.it_add},
+            {R.string.it_applist},
             {R.string.it_shizuku, R.string.it_look, R.string.it_restore, R.string.capture}};
+    private static final int APPS = 5;
+    private static final int[] BO_LABEL = {R.string.bo_ram, R.string.bo_dnd, R.string.bo_perf, R.string.bo_anim};
+
+    private static final class AppEntry {
+        final String pkg, label; final Drawable icon;
+        AppEntry(String pkg, String label, Drawable icon) { this.pkg = pkg; this.label = label; this.icon = icon; }
+    }
 
     private static boolean introShown, capturing;
     private static final StringBuilder log = new StringBuilder();
@@ -62,7 +79,11 @@ public class MainActivity extends Activity {
     private final Runnable changed = this::refresh;
     private int category, item;
     private WaveView wave;
-    private LinearLayout categories, items, panel;
+    private LinearLayout categories, items, panel, split, home;
+    private ScrollView homeScroll;
+    private BoostRing ring;
+    private boolean boosting;
+    private int homeIndex, appsToken;
     private TextView status, factorView, sizeView, stateView, message;
     private Button activate;
     private AlertDialog confirmDialog;
@@ -99,7 +120,19 @@ public class MainActivity extends Activity {
         main.post(clock);
         if (wantOverlay && Settings.canDrawOverlays(this)) startOverlay();
         wantOverlay = false;
-        if (CATEGORY[category] == R.string.cat_float) showPanel();
+        if (category == 0) buildHome();
+        else if (CATEGORY[category] == R.string.cat_float) showPanel();
+    }
+
+    @Override public boolean onKeyDown(int code, KeyEvent e) {
+        if (code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1) {
+            int d = code == KeyEvent.KEYCODE_BUTTON_R1 ? 1 : -1;
+            category = (category + d + CATEGORY.length) % CATEGORY.length;
+            item = 0;
+            showCategory();
+            return true;
+        }
+        return super.onKeyDown(code, e);
     }
 
     @Override protected void onPause() {
@@ -151,24 +184,24 @@ public class MainActivity extends Activity {
             tab.setGravity(Gravity.CENTER);
             tab.setFocusable(true);
             tab.setClickable(true);
-            tab.setBackground(Ui.selectable(this, 14));
-            tab.addView(new IconView(this, i), new LinearLayout.LayoutParams(dp(30), dp(30)));
+            tab.setBackground(Ui.tab(this, 14));
+            tab.addView(new IconView(this, ICON[i]), new LinearLayout.LayoutParams(dp(30), dp(30)));
             TextView name = Ui.text(this, getString(CATEGORY[i]), 11);
             name.setGravity(Gravity.CENTER);
             name.setSingleLine();
             tab.addView(name);
             tab.setOnClickListener(v -> { category = index; item = 0; showCategory(); });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(60), 1);
-            p.setMargins(dp(5), dp(8), dp(5), dp(8));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(58), 1);
+            p.setMargins(dp(4), dp(6), dp(4), dp(6));
             categories.addView(tab, p);
         }
         page.addView(categories);
 
-        LinearLayout body = new LinearLayout(this);
+        split = new LinearLayout(this);
         items = column();
         ScrollView left = new ScrollView(this);
         left.addView(items);
-        body.addView(left, new LinearLayout.LayoutParams(0, -1, 3));
+        split.addView(left, new LinearLayout.LayoutParams(0, -1, 3));
         panel = column();
         panel.setPadding(dp(18), dp(12), dp(18), dp(16));
         ScrollView right = new ScrollView(this);
@@ -176,8 +209,16 @@ public class MainActivity extends Activity {
         right.addView(panel);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 7);
         p.leftMargin = dp(14);
-        body.addView(right, p);
-        page.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+        split.addView(right, p);
+        home = column();
+        homeScroll = new ScrollView(this);
+        homeScroll.setFillViewport(true);
+        homeScroll.setClipChildren(false);
+        homeScroll.addView(home);
+        FrameLayout stage = new FrameLayout(this);
+        stage.addView(split, new FrameLayout.LayoutParams(-1, -1));
+        stage.addView(homeScroll, new FrameLayout.LayoutParams(-1, -1));
+        page.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
 
         root.addView(page);
         setContentView(root);
@@ -192,6 +233,10 @@ public class MainActivity extends Activity {
             ((IconView) tab.getChildAt(0)).setColor(on ? Ui.ACCENT : Ui.fg(this));
             tab.animate().scaleX(on ? 1.08f : 1f).scaleY(on ? 1.08f : 1f).setDuration(160);
         }
+        boolean start = category == 0;
+        homeScroll.setVisibility(start ? View.VISIBLE : View.GONE);
+        split.setVisibility(start ? View.GONE : View.VISIBLE);
+        if (start) { buildHome(); return; }
         items.removeAllViews();
         for (int i = 0; i < ITEMS[category].length; i++) {
             final int index = i;
@@ -216,6 +261,8 @@ public class MainActivity extends Activity {
     private void showPanel() {
         factorView = sizeView = stateView = null;
         activate = null;
+        ring = null;
+        if (category == 0) return;
         panel.removeAllViews();
         int id = ITEMS[category][item];
         TextView title = Ui.text(this, getString(id), 19);
@@ -224,7 +271,9 @@ public class MainActivity extends Activity {
         message = Ui.text(this, "", 13);
         message.setTextColor(Ui.ACCENT);
 
-        if (id == R.string.it_stretch) stretchPanel();
+        if (id == R.string.it_booster) boosterPanel();
+        else if (id == R.string.it_applist) appsPanel();
+        else if (id == R.string.it_stretch) stretchPanel();
         else if (id == R.string.it_mode) {
             info(R.string.mode_info);
             action(Ui.prefs(this).getBoolean("stretch", true) ? R.string.mode_stretch : R.string.mode_perf, v -> {
@@ -272,9 +321,7 @@ public class MainActivity extends Activity {
                 if (OverlayService.active) { stopService(new Intent(this, OverlayService.class)); main.postDelayed(this::showPanel, 300); }
                 else startOverlay();
             });
-        } else if (id == R.string.it_library) libraryPanel();
-        else if (id == R.string.it_add) addPanel();
-        else if (id == R.string.it_shizuku) {
+        } else if (id == R.string.it_shizuku) {
             info(R.string.shizuku_info);
             stateView = Ui.text(this, "", 15);
             panel.addView(stateView);
@@ -344,64 +391,22 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void libraryPanel() {
-        info(R.string.library_info);
-        Set<String> games = games();
-        if (games.isEmpty()) {
-            action(R.string.it_add, v -> { item = 1; showCategory(); });
-            return;
-        }
-        HorizontalScrollView scroll = new HorizontalScrollView(this);
-        LinearLayout r = new LinearLayout(this);
-        PackageManager pm = getPackageManager();
-        for (String pkg : new TreeSet<>(games)) {
-            try {
-                LinearLayout card = column();
-                card.setGravity(Gravity.CENTER);
-                card.setFocusable(true);
-                card.setClickable(true);
-                card.setBackground(Ui.selectable(this, 14));
-                card.setPadding(dp(8), dp(10), dp(8), dp(10));
-                ImageView icon = new ImageView(this);
-                icon.setImageDrawable(pm.getApplicationIcon(pkg));
-                card.addView(icon, new LinearLayout.LayoutParams(dp(58), dp(58)));
-                CharSequence label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
-                TextView name = Ui.text(this, label, 12);
-                name.setGravity(Gravity.CENTER);
-                name.setMaxLines(2);
-                card.addView(name);
-                card.setOnClickListener(v -> gameMenu(pkg, label));
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(110), dp(130));
-                p.setMargins(0, dp(10), dp(10), dp(6));
-                r.addView(card, p);
-            } catch (PackageManager.NameNotFoundException gone) {
-                Set<String> left = games();
-                left.remove(pkg);
-                Ui.prefs(this).edit().putStringSet("games", left).apply();
-            }
-        }
-        scroll.addView(r);
-        panel.addView(scroll);
-    }
-
     private Set<String> games() { return new HashSet<>(Ui.prefs(this).getStringSet("games", Collections.emptySet())); }
 
     private void gameMenu(String pkg, CharSequence label) {
-        String[] options = {getString(R.string.play), getString(R.string.play_boost), getString(R.string.game_perf),
-                getString(R.string.game_std), getString(R.string.compile), getString(R.string.remove)};
+        String[] options = {getString(R.string.game_perf), getString(R.string.game_std), getString(R.string.compile), getString(R.string.remove)};
         new AlertDialog.Builder(this).setTitle(label).setItems(options, (d, which) -> {
-            if (which == 0) launch(pkg);
-            else if (which == 1) { if (shell.ready()) boost(() -> { startOverlayIfAllowed(); launch(pkg); }); else say(getString(R.string.need_ready)); }
-            else if (which == 2) run("game_perf", pkg);
-            else if (which == 3) run("game_std", pkg);
-            else if (which == 4) { say(getString(R.string.compiling)); shell.exec("compile", pkg, this::output); }
-            else {
-                Set<String> g = games();
-                g.remove(pkg);
-                Ui.prefs(this).edit().putStringSet("games", g).apply();
-                showPanel();
-            }
+            if (which == 0) run("game_perf", pkg);
+            else if (which == 1) run("game_std", pkg);
+            else if (which == 2) { say(getString(R.string.compiling)); shell.exec("compile", pkg, this::output); }
+            else { setGame(pkg, false); buildHome(); }
         }).show();
+    }
+
+    private void setGame(String pkg, boolean on) {
+        Set<String> g = games();
+        if (on) g.add(pkg); else g.remove(pkg);
+        Ui.prefs(this).edit().putStringSet("games", g).apply();
     }
 
     private void launch(String pkg) {
@@ -409,25 +414,314 @@ public class MainActivity extends Activity {
         if (i != null) startActivity(i);
     }
 
-    private void addPanel() {
-        info(R.string.add_info);
+    // ---------- Inicio estilo consola ----------
+    private void buildHome() {
+        home.removeAllViews();
         PackageManager pm = getPackageManager();
-        List<ResolveInfo> apps = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
-        Collections.sort(apps, new ResolveInfo.DisplayNameComparator(pm));
-        Set<String> seen = new HashSet<>();
-        for (ResolveInfo app : apps) {
-            String pkg = app.activityInfo.packageName;
-            if (pkg.equals(getPackageName()) || !seen.add(pkg)) continue;
-            CharSequence label = app.loadLabel(pm);
-            Button b = action(0, null);
-            b.setText((games().contains(pkg) ? "✓  " : "+  ") + label);
-            b.setOnClickListener(v -> {
-                Set<String> g = games();
-                if (!g.remove(pkg)) g.add(pkg);
-                Ui.prefs(this).edit().putStringSet("games", g).apply();
-                b.setText((g.contains(pkg) ? "✓  " : "+  ") + label);
-            });
+        TreeMap<String, String> sorted = new TreeMap<>();
+        for (String pkg : games()) {
+            try {
+                String label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+                sorted.put(label.toLowerCase(Locale.ROOT) + "\u0000" + pkg, pkg);
+            } catch (PackageManager.NameNotFoundException gone) { setGame(pkg, false); }
         }
+        final List<String> pkgs = new ArrayList<>(sorted.values());
+        final List<CharSequence> labels = new ArrayList<>();
+        final List<View> tiles = new ArrayList<>();
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setClipChildren(false);
+        scroll.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setClipChildren(false);
+        row.setPadding(dp(14), dp(22), dp(14), dp(22));
+        final TextView title = Ui.text(this, "", 24);
+        title.setShadowLayer(14, 0, 0, Ui.NEON);
+        title.setSingleLine();
+        final Button session = Ui.button(this, "");
+        final LinearLayout buttons = new LinearLayout(this);
+        for (int i = 0; i < pkgs.size(); i++) {
+            final int index = i;
+            final String pkg = pkgs.get(i);
+            Drawable icon = null;
+            try { icon = pm.getApplicationIcon(pkg); labels.add(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0))); }
+            catch (PackageManager.NameNotFoundException gone) { labels.add(pkg); }
+            FrameLayout tile = tile();
+            ImageView v = new ImageView(this);
+            v.setImageDrawable(icon);
+            tile.addView(v, new FrameLayout.LayoutParams(dp(74), dp(74), Gravity.CENTER));
+            tile.setOnClickListener(x -> {
+                if (index == homeIndex) play(pkg, false);
+                else selectTile(tiles, index, labels, scroll, title, buttons, pkgs, session);
+            });
+            tile.setOnFocusChangeListener((x, focus) -> {
+                if (focus && index != homeIndex) selectTile(tiles, index, labels, scroll, title, buttons, pkgs, session);
+            });
+            tiles.add(tile);
+            row.addView(tile, tileParams());
+        }
+        FrameLayout add = tile();
+        TextView plus = Ui.text(this, "+", 40);
+        plus.setGravity(Gravity.CENTER);
+        plus.setTextColor(Ui.NEON);
+        add.addView(plus, new FrameLayout.LayoutParams(-1, -1));
+        add.setOnClickListener(x -> { category = APPS; item = 0; showCategory(); });
+        row.addView(add, tileParams());
+        scroll.addView(row);
+        home.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
+
+        if (pkgs.isEmpty()) {
+            TextView empty = Ui.text(this, getString(R.string.home_empty), 14);
+            empty.setPadding(dp(18), dp(4), dp(18), 0);
+            home.addView(empty);
+            return;
+        }
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2);
+        tp.leftMargin = dp(18);
+        home.addView(title, tp);
+        buttons.setPadding(dp(14), dp(8), dp(14), dp(8));
+        Button play = Ui.button(this, "▶  " + getString(R.string.play));
+        play.setBackground(Ui.primary(this, 12));
+        play.setTextColor(0xFFFFFFFF);
+        play.setOnClickListener(x -> play(pkgs.get(homeIndex), false));
+        Button fast = Ui.button(this, "⚡  " + getString(R.string.play_booster));
+        fast.setOnClickListener(x -> play(pkgs.get(homeIndex), true));
+        session.setOnClickListener(x -> {
+            Ui.prefs(this).edit().putBoolean("session", !Ui.prefs(this).getBoolean("session", true)).apply();
+            sessionText(session);
+        });
+        Button more = Ui.button(this, "⋯  " + getString(R.string.more));
+        more.setOnClickListener(x -> gameMenu(pkgs.get(homeIndex), labels.get(homeIndex)));
+        for (Button b : new Button[]{play, fast, session, more}) {
+            b.setSingleLine();
+            b.setTextSize(12);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, b == session ? 1.6f : 1);
+            p.rightMargin = dp(8);
+            buttons.addView(b, p);
+        }
+        home.addView(buttons, new LinearLayout.LayoutParams(-1, -2));
+        if (homeIndex >= pkgs.size()) homeIndex = 0;
+        selectTile(tiles, homeIndex, labels, scroll, title, buttons, pkgs, session);
+        scroll.setTranslationX(dp(30));
+        scroll.setAlpha(0);
+        scroll.animate().translationX(0).alpha(1).setDuration(220);
+    }
+
+    private FrameLayout tile() {
+        FrameLayout t = new FrameLayout(this);
+        t.setFocusable(true);
+        t.setClickable(true);
+        t.setBackground(Ui.selectable(this, 22));
+        return t;
+    }
+
+    private LinearLayout.LayoutParams tileParams() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(104), dp(104));
+        p.setMargins(dp(8), 0, dp(8), 0);
+        return p;
+    }
+
+    private void selectTile(List<View> tiles, int index, List<CharSequence> labels, HorizontalScrollView scroll,
+                            TextView title, LinearLayout buttons, List<String> pkgs, Button session) {
+        homeIndex = index;
+        for (int k = 0; k < tiles.size(); k++) {
+            View t = tiles.get(k);
+            t.setSelected(k == index);
+            t.animate().scaleX(k == index ? 1.18f : 1f).scaleY(k == index ? 1.18f : 1f).setDuration(150);
+        }
+        title.setText(labels.get(index));
+        sessionText(session);
+        final View t = tiles.get(index);
+        scroll.post(() -> scroll.smoothScrollTo(Math.max(0, t.getLeft() - (scroll.getWidth() - t.getWidth()) / 2), 0));
+    }
+
+    private void sessionText(Button b) {
+        boolean on = Ui.prefs(this).getBoolean("session", true);
+        b.setText(on ? getString(R.string.session_on, String.format(Locale.US, "%.2fx", factor())) : getString(R.string.session_off));
+    }
+
+    // ---------- Jugar con sesion protegida ----------
+    private void play(String pkg, boolean boosted) {
+        if (boosted) Booster.on(this, msg -> { toast(msg); start(pkg); });
+        else start(pkg);
+    }
+
+    private void start(String pkg) {
+        if (isDestroyed()) return;
+        boolean stretch = Ui.prefs(this).getBoolean("session", true);
+        if (!Settings.canDrawOverlays(this)) {
+            if (stretch) toast(getString(R.string.session_need_overlay));
+            launch(pkg);
+            return;
+        }
+        if (stretch && shell.ready() && shell.nativeSize != null) {
+            int[] p = projection();
+            note("session " + pkg + " " + p[0] + "x" + p[1]);
+            // Si algo falla, el servicio restaura solo a los 25 s
+            shell.apply(p[0], p[1], 25, out -> {
+                if (out.startsWith("ERROR")) report(out);
+                launchWithMenu(pkg, !out.startsWith("ERROR"));
+            });
+        } else {
+            if (stretch) toast(getString(R.string.need_ready));
+            launchWithMenu(pkg, false);
+        }
+    }
+
+    private void launchWithMenu(String pkg, boolean session) {
+        Intent s = new Intent(this, OverlayService.class);
+        if (session) s.putExtra("session", pkg);
+        startForegroundService(s);
+        launch(pkg);
+    }
+
+    // ---------- Lista de apps con iconos ----------
+    private void appsPanel() {
+        info(R.string.apps_info);
+        final EditText search = new EditText(this);
+        search.setHint(R.string.search_hint);
+        search.setSingleLine();
+        search.setTextSize(14);
+        search.setTextColor(Ui.fg(this));
+        search.setHintTextColor(0x88808080);
+        search.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
+        search.setBackground(Ui.shape(this, Ui.dark(this) ? 0x66000000 : 0x66FFFFFF, 0x4419C99B, 12));
+        search.setPadding(dp(14), dp(8), dp(14), dp(8));
+        panel.addView(search, new LinearLayout.LayoutParams(-1, -2));
+        final LinearLayout list = column();
+        list.addView(Ui.text(this, "…", 13));
+        panel.addView(list);
+        final int token = ++appsToken;
+        new Thread(() -> {
+            PackageManager pm = getPackageManager();
+            List<ResolveInfo> apps = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+            Collections.sort(apps, new ResolveInfo.DisplayNameComparator(pm));
+            final List<AppEntry> entries = new ArrayList<>();
+            Set<String> seen = new HashSet<>();
+            for (ResolveInfo app : apps) {
+                String pkg = app.activityInfo.packageName;
+                if (pkg.equals(getPackageName()) || !seen.add(pkg)) continue;
+                entries.add(new AppEntry(pkg, app.loadLabel(pm).toString(), app.loadIcon(pm)));
+            }
+            runOnUiThread(() -> { if (!isDestroyed() && token == appsToken) fillApps(list, entries, search); });
+        }).start();
+    }
+
+    private void fillApps(LinearLayout list, List<AppEntry> entries, EditText search) {
+        list.removeAllViews();
+        Set<String> g = games();
+        List<AppEntry> ordered = new ArrayList<>();
+        for (AppEntry e : entries) if (g.contains(e.pkg)) ordered.add(e);
+        for (AppEntry e : entries) if (!g.contains(e.pkg)) ordered.add(e);
+        final List<View> rows = new ArrayList<>();
+        for (AppEntry e : ordered) {
+            LinearLayout r = new LinearLayout(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(dp(10), dp(6), dp(8), dp(6));
+            r.setBackground(Ui.selectable(this, 12));
+            r.setTag((e.label + " " + e.pkg).toLowerCase(Locale.ROOT));
+            ImageView icon = new ImageView(this);
+            icon.setImageDrawable(e.icon);
+            r.addView(icon, new LinearLayout.LayoutParams(dp(44), dp(44)));
+            LinearLayout names = column();
+            TextView name = Ui.text(this, e.label, 14);
+            name.setSingleLine();
+            TextView id = Ui.text(this, e.pkg, 10);
+            id.setSingleLine();
+            id.setAlpha(.55f);
+            names.addView(name);
+            names.addView(id);
+            LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1);
+            np.leftMargin = dp(12);
+            r.addView(names, np);
+            final TextView star = Ui.text(this, "", 24);
+            star.setPadding(dp(12), 0, dp(12), 0);
+            starLook(star, g.contains(e.pkg));
+            star.setOnClickListener(v -> {
+                boolean on = !games().contains(e.pkg);
+                setGame(e.pkg, on);
+                starLook(star, on);
+            });
+            r.addView(star);
+            Button open = Ui.button(this, getString(R.string.open_app));
+            open.setTextSize(12);
+            open.setMinHeight(dp(36));
+            open.setMinimumHeight(dp(36));
+            open.setOnClickListener(v -> play(e.pkg, false));
+            r.addView(open);
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+            rp.topMargin = dp(6);
+            list.addView(r, rp);
+            rows.add(r);
+        }
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable s) {
+                String q = s.toString().trim().toLowerCase(Locale.ROOT);
+                for (View r : rows) r.setVisibility(((String) r.getTag()).contains(q) ? View.VISIBLE : View.GONE);
+            }
+        });
+    }
+
+    private void starLook(TextView star, boolean on) {
+        star.setText(on ? "★" : "☆");
+        star.setTextColor(on ? Ui.NEON : Ui.fg(this));
+    }
+
+    // ---------- Game Booster ----------
+    private void boosterPanel() {
+        info(R.string.booster_info);
+        LinearLayout hero = new LinearLayout(this);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        ring = new BoostRing(this);
+        ring.setBusy(boosting);
+        hero.addView(ring, new LinearLayout.LayoutParams(dp(124), dp(124)));
+        LinearLayout opts = column();
+        opts.setPadding(dp(16), 0, 0, 0);
+        for (int i = 0; i < Booster.KEYS.length; i++) {
+            final String key = Booster.KEYS[i];
+            final int label = BO_LABEL[i];
+            final Button b = Ui.button(this, "");
+            b.setTextSize(12);
+            b.setMinHeight(dp(36));
+            b.setMinimumHeight(dp(36));
+            b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            optionLook(b, key, label);
+            b.setOnClickListener(v -> {
+                Ui.prefs(this).edit().putBoolean(key, !Booster.enabled(this, key)).apply();
+                optionLook(b, key, label);
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+            p.bottomMargin = dp(4);
+            opts.addView(b, p);
+        }
+        hero.addView(opts, new LinearLayout.LayoutParams(0, -2, 1));
+        panel.addView(hero, new LinearLayout.LayoutParams(-1, -2));
+        Button go = action(Booster.active(this) ? R.string.bo_off : R.string.bo_on, v -> runBooster());
+        if (!Booster.active(this)) { go.setBackground(Ui.primary(this, 12)); go.setTextColor(0xFFFFFFFF); }
+    }
+
+    private void optionLook(Button b, String key, int label) {
+        b.setText((Booster.enabled(this, key) ? "✓  " : "○  ") + getString(label));
+    }
+
+    private void runBooster() {
+        if (boosting) return;
+        boosting = true;
+        if (ring != null) ring.setBusy(true);
+        say(getString(R.string.bo_working));
+        Booster.Result done = msg -> {
+            boosting = false;
+            if (isDestroyed()) return;
+            toast(msg);
+            if (category == 1) {
+                showPanel();
+                if (message != null) message.setText(msg);
+            }
+        };
+        if (Booster.active(this)) Booster.off(this, done); else Booster.on(this, done);
     }
 
     private void lookPanel() {
@@ -567,6 +861,11 @@ public class MainActivity extends Activity {
         String state = getString(!shell.running() ? R.string.shizuku_off : !shell.granted() ? R.string.shizuku_ask : R.string.shizuku_ok);
         status.setText(new SimpleDateFormat("HH:mm", Locale.US).format(new Date()) + "   RAM " + Ui.freeMb(this) + " MB   " + Ui.battery(this)
                 + (shell.ready() ? "   ● Shizuku" : "   ○ Shizuku"));
+        if (ring != null) {
+            long total = Ui.totalMb(this);
+            float used = total == 0 ? 0 : 1f - (float) Ui.freeMb(this) / total;
+            ring.show(used, Math.round(used * 100) + "%", getString(R.string.bo_ram_used));
+        }
         if (stateView != null) stateView.setText(state);
         if (factorView != null) factorView.setText(String.format(Locale.US, "%.2fx", factor()));
         if (sizeView != null) {

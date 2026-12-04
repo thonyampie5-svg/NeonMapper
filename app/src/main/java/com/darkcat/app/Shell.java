@@ -149,6 +149,14 @@ final class Shell {
         restoreNext(o, new ArrayList<>(o.getAll().keySet()), 0, 0, done);
     }
 
+    /** Restaura solo los ajustes indicados (por ejemplo los del Game Booster). */
+    void restoreOnly(Context c, List<String> only, Done done) {
+        SharedPreferences o = originals(c);
+        List<String> ids = new ArrayList<>();
+        for (String id : o.getAll().keySet()) if (only.contains(id)) ids.add(id);
+        restoreNext(o, ids, 0, 0, done);
+    }
+
     private void restoreNext(SharedPreferences o, List<String> ids, int i, int failed, Done done) {
         if (i >= ids.size()) { done.accept(failed == 0 ? "" : "ERROR: " + failed); return; }
         String id = ids.get(i), old = o.getString(id, "null");

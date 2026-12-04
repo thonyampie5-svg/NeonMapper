@@ -39,8 +39,16 @@ public class WmService extends IWmService.Stub {
     }
 
     @Override public String exec(String action, String arg) {
+        if ("top".equals(action)) return top();
         String[] cmd = Tweaks.command(action, arg);
         return cmd == null ? "ERROR: action" : run(cmd);
+    }
+
+    /** Paquete de la app en primer plano. El comando es fijo: no usa datos externos. */
+    private static String top() {
+        String out = run("sh", "-c", "dumpsys activity activities | grep -m4 -E 'topResumedActivity|mResumedActivity'");
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("u\\d+ ([A-Za-z0-9_.]+)/").matcher(out);
+        return m.find() ? m.group(1) : "";
     }
 
     private void cancel() {

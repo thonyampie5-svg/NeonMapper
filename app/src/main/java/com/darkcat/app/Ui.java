@@ -20,6 +20,7 @@ final class Ui {
     static final int ACCENT = Color.parseColor("#19C99B");
     static final int NEON = Color.parseColor("#3DFFC5");
     static final int VIOLET = Color.parseColor("#7B5CFF");
+    static final int HOT = Color.parseColor("#FF2D55");
 
     private Ui() {}
 
@@ -35,12 +36,33 @@ final class Ui {
     static int fg(Context c) { return Color.parseColor(dark(c) ? "#EAF2F0" : "#0C1517"); }
     static int dp(Context c, float v) { return Math.round(v * c.getResources().getDisplayMetrics().density); }
 
-    static GradientDrawable shape(Context c, int fill, int stroke, float radius) {
+    static GradientDrawable shape(Context c, int fill, int stroke, float radius) { return shape(c, fill, stroke, radius, 1.2f); }
+
+    static GradientDrawable shape(Context c, int fill, int stroke, float radius, float width) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(fill);
         g.setCornerRadius(dp(c, radius));
-        if (stroke != 0) g.setStroke(dp(c, 1.2f), stroke);
+        if (stroke != 0) g.setStroke(dp(c, width), stroke);
         return g;
+    }
+
+    /** Boton principal: relleno de acento y aro blanco al enfocar, como en una consola. */
+    static StateListDrawable primary(Context c, float radius) {
+        int fill = Color.parseColor("#E00E7A5E");
+        StateListDrawable s = new StateListDrawable();
+        s.addState(new int[]{android.R.attr.state_pressed}, shape(c, NEON, Color.WHITE, radius, 2.2f));
+        s.addState(new int[]{android.R.attr.state_focused}, shape(c, fill, Color.WHITE, radius, 2.2f));
+        s.addState(new int[]{}, shape(c, fill, NEON, radius));
+        return s;
+    }
+
+    /** Pestana de categoria: sin caja hasta que se selecciona o se enfoca con el mando. */
+    static StateListDrawable tab(Context c, float radius) {
+        StateListDrawable s = new StateListDrawable();
+        s.addState(new int[]{android.R.attr.state_focused}, shape(c, 0x33FFFFFF, Color.WHITE, radius, 2.2f));
+        s.addState(new int[]{android.R.attr.state_selected}, shape(c, 0x2219C99B, ACCENT, radius, 1.6f));
+        s.addState(new int[]{}, shape(c, 0, 0, radius));
+        return s;
     }
 
     /** Fondo de panel o boton con borde neon al tocar, enfocar (mando) o seleccionar. */
@@ -50,8 +72,9 @@ final class Ui {
         int line = Color.parseColor(dark ? "#33EAF2F0" : "#330C1517");
         int hot = Color.parseColor(dark ? "#CC123A31" : "#EEC9F5E8");
         StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_pressed}, shape(c, hot, NEON, radius));
-        s.addState(new int[]{android.R.attr.state_focused}, shape(c, hot, NEON, radius));
+        int ring = dark ? Color.WHITE : NEON;
+        s.addState(new int[]{android.R.attr.state_pressed}, shape(c, hot, ring, radius, 2.2f));
+        s.addState(new int[]{android.R.attr.state_focused}, shape(c, hot, ring, radius, 2.2f));
         s.addState(new int[]{android.R.attr.state_selected}, shape(c, hot, ACCENT, radius));
         s.addState(new int[]{}, shape(c, idle, line, radius));
         return s;
