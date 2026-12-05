@@ -1,51 +1,21 @@
-# Neon Mapper
+# Red Macro Space
 
-Neon Mapper es una aplicación Android para automatizar acciones mediante macros y Shizuku.
+App Android (Kotlin, sin dependencias externas) inspirada en el panel "Game Space" y los "Pemicu AI" (disparadores IA) del video.
 
-## Descargar el APK
+## Funciones
+- **Panel flotante** (burbuja arrastrable) con marco neón negro/rojo, medidores CPU GHz / RAM / GPU (datos reales; "N/D" si el sistema no deja leerlos) y batería/temperatura.
+- **Modo Diablo**: mantiene la pantalla encendida, pide limpieza de procesos en segundo plano y activa "No molestar".
+- **Bloquear mensajes** (No molestar).
+- **Macros**: secuencias de Toque, Pulsación larga, Deslizar y Esperar; repetición N veces o infinita; coordenadas elegidas tocando la pantalla.
+- **Botones flotantes configurables**: crea todos los que quieras; cada uno ejecuta/detiene un macro; nombre, tamaño y color; se mueven con "Editar botones".
+- **Disparadores IA**: marcas una región en pantalla (plantilla), eliges precisión (80–100 %) e intervalo mínimo (1–60 s) y acciones: tocar coordenada, tocar donde se detectó o ejecutar un macro. Botón "Probar" muestra el % de coincidencia.
 
-1. Abre la pestaña **Actions** del repositorio.
-2. Selecciona el workflow **Compilar APK**.
-3. Ejecuta **Run workflow**.
-4. Cuando finalice, descarga el artefacto **NeonMapper-apk**.
-5. Extrae el archivo `app-debug.apk` e instálalo en tu dispositivo Android.
+## Permisos que pide
+Superposición, Accesibilidad (para realizar los toques), Captura de pantalla (solo para los disparadores IA) y No molestar.
 
-## Compilar con Android Studio
+## Compilar el APK
+1. Sube esta carpeta a un repositorio de GitHub (rama `main`).
+2. El workflow `.github/workflows/build.yml` compila solo. El APK queda en Actions → Artifacts y en Releases → `latest` → `RedMacroSpace.apk` (enlace directo).
+3. En local: `gradle assembleRelease` (JDK 17 + Android SDK 34) → `app/build/outputs/apk/release/app-release.apk`.
 
-1. Abre la carpeta del proyecto en Android Studio.
-2. Espera a que Gradle sincronice las dependencias.
-3. Ejecuta **Build > Build APK(s)**.
-
-## Activar las macros
-
-1. Abre **Ajustes > Accesibilidad**.
-2. Busca **Neon Mapper** y activa **Macros activas**.
-
-En Android 13 o superior, si Android muestra **Ajuste restringido**:
-
-1. Abre **Ajustes > Apps > Neon Mapper**.
-2. Selecciona el menú de tres puntos.
-3. Activa **Permitir ajustes restringidos**.
-
-## Configurar Shizuku
-
-1. Instala Shizuku desde Google Play o desde su publicación oficial en GitHub.
-2. Inicia Shizuku:
-   - Android 11 o superior: usa **Depuración inalámbrica**.
-   - Versiones anteriores: inicia Shizuku mediante ADB o root.
-3. Abre Neon Mapper y selecciona el texto **Shizuku**.
-4. Concede el permiso solicitado.
-5. En la sección de macros, pulsa **Dar todos los permisos con Shizuku**.
-
-Shizuku debe iniciarse nuevamente después de reiniciar el teléfono si no está configurado con root.
-
-## Solución de problemas
-
-Si una resolución de pantalla falla, espera aproximadamente 15 segundos antes de volver a intentarlo.
-
-Si confirmaste una resolución y deseas restaurar los valores predeterminados desde ADB:
-
-```bash
-wm size reset
-wm density reset
-```
+Nota: el proyecto no se pudo compilar en el entorno donde se escribió (sin Android SDK ni red a Maven), así que si Gradle marca algún error de compilación, pásalo tal cual para corregirlo.

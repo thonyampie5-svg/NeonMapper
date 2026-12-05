@@ -1,3 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="service_desc">Ejecuta tus macros de toques cuando pulsas una tecla asignada. Solo lee las teclas para compararlas con tus macros; no guarda ni envía nada.</string>
+    <string name="app_name">Red Macro Space</string>
+    <string name="acc_desc">Permite que los macros y disparadores realicen toques y deslizamientos en la pantalla. Solo se usa para ejecutar las acciones que tú configuras.</string>
 </resources>
