@@ -18,6 +18,8 @@ final class Tweaks {
             case "game_perf": return pkg(a) ? new String[]{"cmd", "game", "mode", "performance", a} : null;
             case "game_std": return pkg(a) ? new String[]{"cmd", "game", "mode", "standard", a} : null;
             case "dnd": return a.equals("priority") || a.equals("off") ? new String[]{"cmd", "notification", "set_dnd", a} : null;
+            case "fixed": return a.equals("true") || a.equals("false")
+                    ? new String[]{"cmd", "power", "set-fixed-performance-mode-enabled", a} : null;
             case "get":
             case "delete": {
                 String[] p = a.split(" ");
@@ -47,6 +49,12 @@ final class Tweaks {
             case "show_touches":
             case "pointer_location":
             case "auto_adjust_touch": return ns.equals("system");
+            case "refresh_rate_mode":
+            case "miui_refresh_rate": return ns.equals("secure");
+            case "user_refresh_rate": return ns.equals("secure") || ns.equals("system");
+            case "low_power":
+            case "wifi_scan_always_enabled":
+            case "ble_scan_always_enabled": return ns.equals("global");
             default: return false;
         }
     }
@@ -62,7 +70,10 @@ final class Tweaks {
             case "long_press_timeout": return v >= 150 && v <= 3000;
             case "multi_press_timeout": return v >= 150 && v <= 2000;
             case "peak_refresh_rate":
-            case "min_refresh_rate": return v >= 0 && v <= 240;
+            case "min_refresh_rate":
+            case "user_refresh_rate":
+            case "miui_refresh_rate": return v >= 0 && v <= 240;
+            case "refresh_rate_mode": return v >= 0 && v <= 3;
             case "pointer_speed": return v >= -7 && v <= 7;
             default: return v == 0 || v == 1;
         }

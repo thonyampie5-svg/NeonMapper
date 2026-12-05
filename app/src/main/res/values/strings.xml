@@ -130,4 +130,25 @@
   <string name="multiplier">Multiplicador</string>
   <string name="add_tile">Añadir</string>
   <string name="exit_short">Salir</string>
+  <string name="it_axis">Eje horizontal y vertical</string>
+  <string name="axis_h">Horizontal (H)</string>
+  <string name="axis_v">Vertical (V)</string>
+  <string name="axis_info">Ajusta por separado el ancho (H) y el alto (V) de la resolución en horizontal. Cambia la proporción de la imagen; algunos juegos hacen que la mira se sienta distinta. No cambia la sensibilidad del panel táctil: Android no lo permite sin root. Pulsa Estirar o Aplicar para usarlo.</string>
+  <string name="axis_buttons_on">Mostrar botones flotantes H / V</string>
+  <string name="axis_buttons_off">Ocultar botones flotantes H / V</string>
+  <string name="fit_info">Imagen completa: la imagen entera se ajusta a la pantalla sin recortes (según el teléfono pueden quedar franjas finas) y, si hace falta, se reduce la densidad para que los controles quepan.</string>
+  <string name="fit_on">✓  Imagen completa: SÍ</string>
+  <string name="fit_off">○  Imagen completa: NO</string>
+  <string name="hz_unlock">⚡ LIBERAR %1$d Hz</string>
+  <string name="hz_short">Máx. Hz</string>
+  <string name="hz_only">Tu pantalla admite como máximo %1$d Hz; ninguna app puede subirla más.</string>
+  <string name="hz_result">Pedido: %1$d Hz · pantalla ahora: %2$d Hz</string>
+  <string name="bo_hz">Máxima tasa de refresco</string>
+  <string name="bo_scan">Pausar búsqueda Wi-Fi/BT de fondo</string>
+  <string name="bo_saver">Quitar ahorro de batería</string>
+  <string name="bo_fixed">Rendimiento sostenido (calienta más)</string>
+  <string name="bo_scan_ok">Búsqueda de fondo pausada</string>
+  <string name="bo_saver_ok">Ahorro de batería desactivado</string>
+  <string name="bo_fixed_ok">Rendimiento sostenido activado (se apaga al reiniciar)</string>
+  <string name="tab_tools">Herramientas</string>
 </resources>

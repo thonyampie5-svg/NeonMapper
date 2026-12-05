@@ -130,4 +130,25 @@
   <string name="multiplier">Multiplicador</string>
   <string name="add_tile">Adicionar</string>
   <string name="exit_short">Sair</string>
+  <string name="it_axis">Eixo horizontal e vertical</string>
+  <string name="axis_h">Horizontal (H)</string>
+  <string name="axis_v">Vertical (V)</string>
+  <string name="axis_info">Ajusta separadamente a largura (H) e a altura (V) da resolução na horizontal. Muda a proporção da imagem; em alguns jogos a mira pode parecer diferente. Não muda a sensibilidade do toque: o Android não permite sem root.</string>
+  <string name="axis_buttons_on">Mostrar botões flutuantes H / V</string>
+  <string name="axis_buttons_off">Ocultar botões flutuantes H / V</string>
+  <string name="fit_info">Imagem completa: a imagem inteira se ajusta à tela sem cortes (em alguns aparelhos podem surgir faixas finas) e a densidade é reduzida se necessário.</string>
+  <string name="fit_on">✓  Imagem completa: SIM</string>
+  <string name="fit_off">○  Imagem completa: NÃO</string>
+  <string name="hz_unlock">⚡ LIBERAR %1$d Hz</string>
+  <string name="hz_short">Máx. Hz</string>
+  <string name="hz_only">Sua tela suporta no máximo %1$d Hz; nenhum app pode aumentar.</string>
+  <string name="hz_result">Pedido: %1$d Hz · tela agora: %2$d Hz</string>
+  <string name="bo_hz">Taxa de atualização máxima</string>
+  <string name="bo_scan">Parar busca Wi-Fi/BT em 2º plano</string>
+  <string name="bo_saver">Desligar economia de bateria</string>
+  <string name="bo_fixed">Desempenho sustentado (esquenta mais)</string>
+  <string name="bo_scan_ok">Busca em 2º plano parada</string>
+  <string name="bo_saver_ok">Economia de bateria desligada</string>
+  <string name="bo_fixed_ok">Desempenho sustentado ativado (sai ao reiniciar)</string>
+  <string name="tab_tools">Ferramentas</string>
 </resources>

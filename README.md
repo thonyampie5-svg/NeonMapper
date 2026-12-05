@@ -1,4 +1,13 @@
-# Dark Cat 3.0
+# Dark Cat 4.0
+
+## Novedades 4.0
+- Imagen completa en pantalla estirada (sin recortes; densidad ajustada si hace falta)
+- Ejes H y V independientes, con botones flotantes
+- Maxima tasa de refresco que admita el panel (Shizuku)
+- Booster: refresco, busqueda Wi-Fi/BT de fondo, ahorro de bateria, rendimiento sostenido (opcional)
+- Menu flotante HUD con pestanas e indicadores; nueva pantalla de entrada
+
+# Version 3.0
 
 Panel de juego horizontal para Android 8+ usando Shizuku (sin root).
 

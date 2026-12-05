@@ -58,13 +58,14 @@ public class MainActivity extends Activity {
     private static final int[][] ITEMS = {
             {},
             {R.string.it_booster, R.string.it_ram, R.string.it_anim, R.string.it_refresh, R.string.it_dnd, R.string.it_cache},
-            {R.string.it_stretch, R.string.it_mode},
+            {R.string.it_stretch, R.string.it_mode, R.string.it_axis},
             {R.string.it_presets, R.string.it_response, R.string.it_samsung, R.string.it_test},
             {R.string.it_menu},
             {R.string.it_applist},
             {R.string.it_shizuku, R.string.it_look, R.string.it_restore, R.string.capture}};
     private static final int APPS = 5;
-    private static final int[] BO_LABEL = {R.string.bo_ram, R.string.bo_dnd, R.string.bo_perf, R.string.bo_anim};
+    private static final int[] BO_LABEL = {R.string.bo_ram, R.string.bo_dnd, R.string.bo_perf, R.string.bo_anim,
+            R.string.bo_hz, R.string.bo_scan, R.string.bo_saver, R.string.bo_fixed};
 
     private static final class AppEntry {
         final String pkg, label; final Drawable icon;
@@ -280,6 +281,11 @@ public class MainActivity extends Activity {
                 Ui.prefs(this).edit().putBoolean("stretch", !Ui.prefs(this).getBoolean("stretch", true)).apply();
                 showPanel();
             });
+        } else if (id == R.string.it_axis) {
+            info(R.string.axis_info);
+            axisSlider(true);
+            axisSlider(false);
+            axisButtonsToggle();
         } else if (id == R.string.it_ram) {
             info(R.string.ram_info);
             action(R.string.boost, v -> boost(null));
@@ -321,6 +327,7 @@ public class MainActivity extends Activity {
                 if (OverlayService.active) { stopService(new Intent(this, OverlayService.class)); main.postDelayed(this::showPanel, 300); }
                 else startOverlay();
             });
+            axisButtonsToggle();
         } else if (id == R.string.it_shizuku) {
             info(R.string.shizuku_info);
             stateView = Ui.text(this, "", 15);
@@ -356,8 +363,36 @@ public class MainActivity extends Activity {
         LinearLayout r = row();
         activate = choice(r, getString(R.string.activate), v -> apply());
         choice(r, getString(R.string.restore), v -> shell.reset(this::report));
+        info(R.string.fit_info);
+        action(Screen.fit(this) ? R.string.fit_on : R.string.fit_off, v -> {
+            Ui.prefs(this).edit().putBoolean("fit", !Screen.fit(this)).apply();
+            showPanel();
+        });
         stateView = Ui.text(this, "", 12);
         panel.addView(stateView);
+    }
+
+    private void axisSlider(boolean horizontal) {
+        int label = horizontal ? R.string.axis_h : R.string.axis_v;
+        TextView t = Ui.text(this, getString(label) + ": " + Screen.axis(this, horizontal) + "%", 14);
+        panel.addView(t);
+        SeekBar bar = bar(Screen.AXIS_MAX - Screen.AXIS_MIN, Screen.axis(this, horizontal) - Screen.AXIS_MIN);
+        bar.setOnSeekBarChangeListener(new Seek() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
+                Screen.axis(MainActivity.this, horizontal, Screen.AXIS_MIN + v);
+                t.setText(getString(label) + ": " + (Screen.AXIS_MIN + v) + "%");
+            }
+        });
+        panel.addView(bar);
+    }
+
+    private void axisButtonsToggle() {
+        boolean on = Ui.prefs(this).getBoolean("axis_buttons", false);
+        action(on ? R.string.axis_buttons_off : R.string.axis_buttons_on, v -> {
+            Ui.prefs(this).edit().putBoolean("axis_buttons", !on).apply();
+            if (!on || OverlayService.active) startOverlay();
+            showPanel();
+        });
     }
 
     private void refreshPanel() {
@@ -366,12 +401,20 @@ public class MainActivity extends Activity {
         Display d = getWindowManager().getDefaultDisplay();
         for (Display.Mode m : d.getSupportedModes()) rates.add(Math.round(m.getRefreshRate()));
         panel.addView(Ui.text(this, getString(R.string.current_rate, Math.round(d.getRefreshRate())), 14));
+        Button max = action(0, v -> Hz.unlock(this, this::hzDone));
+        max.setText(getString(R.string.hz_unlock, Hz.max(this)));
+        max.setBackground(Ui.primary(this, 12));
+        max.setTextColor(0xFFFFFFFF);
         LinearLayout r = row();
         for (int hz : rates) choice(r, hz + " Hz", v -> {
-            // Primero el minimo bajo, para no dejar minimo > maximo durante el cambio
-            shell.put(this, "system", "min_refresh_rate", "0", a -> shell.put(this, "system", "peak_refresh_rate", String.valueOf(hz),
-                    b -> { if (b.startsWith("ERROR")) report(b); else shell.put(this, "system", "min_refresh_rate", String.valueOf(hz), this::report); }));
+            if (!shell.ready()) say(getString(R.string.need_ready));
+            else Hz.set(this, hz, this::hzDone);
         });
+    }
+
+    private void hzDone(String out) {
+        note(out);
+        if (!isDestroyed()) say(out);
     }
 
     private void samsungPanel() {
@@ -559,7 +602,7 @@ public class MainActivity extends Activity {
             int[] p = projection();
             note("session " + pkg + " " + p[0] + "x" + p[1]);
             // Si algo falla, el servicio restaura solo a los 25 s
-            shell.apply(p[0], p[1], 25, out -> {
+            shell.apply(p[0], p[1], 25, Screen.fit(this), out -> {
                 if (out.startsWith("ERROR")) report(out);
                 launchWithMenu(pkg, !out.startsWith("ERROR"));
             });
@@ -830,17 +873,17 @@ public class MainActivity extends Activity {
         if (!shell.ready() || shell.nativeSize == null) return;
         int[] p = projection();
         note("apply " + p[0] + "x" + p[1]);
-        shell.apply(p[0], p[1], REVERT_SECONDS, out -> {
+        shell.apply(p[0], p[1], REVERT_SECONDS, Screen.fit(this), out -> {
             if (out.startsWith("ERROR")) report(out);
             else if (!isDestroyed()) askToKeep();
         });
     }
 
     private int[] projection() {
-        return Projection.compute(shell.nativeSize, factor(), Ui.prefs(this).getBoolean("stretch", true));
+        return Screen.projection(this, shell.nativeSize);
     }
 
-    private double factor() { return (101 + Ui.prefs(this).getInt("progress", 14)) / 100.0; }
+    private double factor() { return Screen.factor(this); }
 
     private void askToKeep() {
         confirmDialog = new AlertDialog.Builder(this)

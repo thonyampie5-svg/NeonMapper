@@ -110,6 +110,11 @@ final class Ui {
     static long freeMb(Context c) { return memory(c).availMem / 1048576; }
     static long totalMb(Context c) { return memory(c).totalMem / 1048576; }
 
+    static float temperature(Context c) {
+        Intent i = c.getApplicationContext().registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        return i == null ? 0 : i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f;
+    }
+
     /** Bateria y su temperatura. Android no deja leer CPU/GPU sin root, asi que no se inventan. */
     static String battery(Context c) {
         Intent i = c.getApplicationContext().registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));

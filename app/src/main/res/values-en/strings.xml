@@ -130,4 +130,25 @@
   <string name="multiplier">Multiplier</string>
   <string name="add_tile">Add</string>
   <string name="exit_short">Exit</string>
+  <string name="it_axis">Horizontal and vertical axis</string>
+  <string name="axis_h">Horizontal (H)</string>
+  <string name="axis_v">Vertical (V)</string>
+  <string name="axis_info">Adjusts width (H) and height (V) of the landscape resolution separately. It changes the picture proportions, which may change how aiming feels in some games. It does not change touch panel sensitivity: Android does not allow that without root.</string>
+  <string name="axis_buttons_on">Show floating H / V buttons</string>
+  <string name="axis_buttons_off">Hide floating H / V buttons</string>
+  <string name="fit_info">Full picture: the whole image is fitted to the screen without cropping (thin bars may appear on some phones) and density is lowered if needed so controls fit.</string>
+  <string name="fit_on">✓  Full picture: ON</string>
+  <string name="fit_off">○  Full picture: OFF</string>
+  <string name="hz_unlock">⚡ UNLOCK %1$d Hz</string>
+  <string name="hz_short">Max Hz</string>
+  <string name="hz_only">Your screen supports at most %1$d Hz; no app can raise it further.</string>
+  <string name="hz_result">Requested: %1$d Hz · screen now: %2$d Hz</string>
+  <string name="bo_hz">Max refresh rate</string>
+  <string name="bo_scan">Stop background Wi-Fi/BT scanning</string>
+  <string name="bo_saver">Turn off battery saver</string>
+  <string name="bo_fixed">Sustained performance (runs warmer)</string>
+  <string name="bo_scan_ok">Background scanning stopped</string>
+  <string name="bo_saver_ok">Battery saver off</string>
+  <string name="bo_fixed_ok">Sustained performance on (cleared on reboot)</string>
+  <string name="tab_tools">Tools</string>
 </resources>

@@ -51,7 +51,7 @@ final class Shell {
         listeners.add(listener);
         if (args == null) args = new Shizuku.UserServiceArgs(
                 new ComponentName(c.getPackageName(), WmService.class.getName()))
-                .daemon(false).processNameSuffix("wm").version(2);
+                .daemon(false).processNameSuffix("wm").version(3);
         if (!started) {
             started = true;
             Shizuku.addBinderReceivedListenerSticky(received);
@@ -110,7 +110,7 @@ final class Shell {
     }
 
     void exec(String action, String arg, Done done) { call(s -> s.exec(action, arg), done); }
-    void apply(int w, int h, int seconds, Done done) { call(s -> s.apply(w, h, seconds), done); }
+    void apply(int w, int h, int seconds, boolean fit, Done done) { call(s -> s.apply(w, h, seconds, fit), done); }
     void confirm() { call(s -> { s.confirm(); return ""; }, o -> {}); }
     void reset(Done done) { call(s -> s.reset(), done); }
 
@@ -160,7 +160,9 @@ final class Shell {
     private void restoreNext(SharedPreferences o, List<String> ids, int i, int failed, Done done) {
         if (i >= ids.size()) { done.accept(failed == 0 ? "" : "ERROR: " + failed); return; }
         String id = ids.get(i), old = o.getString(id, "null");
-        if (id.equals("dnd")) {
+        if (id.equals("fixed")) {
+            exec("fixed", "false", out -> next(o, ids, i, failed, out, done));
+        } else if (id.equals("dnd")) {
             exec("dnd", "off", out -> next(o, ids, i, failed, out, done));
         } else if (old.equals("null") || old.isEmpty()) {
             exec("delete", id, out -> next(o, ids, i, failed, out, done));
@@ -174,6 +176,21 @@ final class Shell {
         if (!bad) o.edit().remove(ids.get(i)).apply();
         restoreNext(o, ids, i + 1, failed + (bad ? 1 : 0), done);
     }
+
+    /** Modo de rendimiento sostenido de Android (no todos los telefonos lo tienen). */
+    void fixed(Context c, boolean on, Done done) {
+        exec("fixed", String.valueOf(on), out -> {
+            // Algunos sistemas responden con codigo 0 aunque no lo admitan
+            String result = out.toLowerCase(java.util.Locale.ROOT).contains("fail") ? "ERROR: " + out : out;
+            if (!result.startsWith("ERROR")) {
+                if (on) originals(c).edit().putString("fixed", "false").apply();
+                else originals(c).edit().remove("fixed").apply();
+            }
+            done.accept(result);
+        });
+    }
+
+    java.util.Set<String> changed(Context c) { return new java.util.HashSet<>(originals(c).getAll().keySet()); }
 
     void dnd(Context c, boolean on, Done done) {
         exec("dnd", on ? "priority" : "off", out -> {

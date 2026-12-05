@@ -7,6 +7,8 @@ import android.os.Looper;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.TreeSet;
 
@@ -16,7 +18,7 @@ final class Booster {
     private interface Step { void run(Runnable next); }
     private interface Flag { void accept(boolean good); }
 
-    static final String[] KEYS = {"bo_ram", "bo_dnd", "bo_perf", "bo_anim"};
+    static final String[] KEYS = {"bo_ram", "bo_dnd", "bo_perf", "bo_anim", "bo_hz", "bo_scan", "bo_saver", "bo_fixed"};
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final String[] ANIM = {"window_animation_scale", "transition_animation_scale", "animator_duration_scale"};
     private static final List<String> OWNED = Arrays.asList("dnd", "global window_animation_scale",
@@ -24,7 +26,7 @@ final class Booster {
 
     private Booster() {}
 
-    static boolean enabled(Context c, String key) { return Ui.prefs(c).getBoolean(key, true); }
+    static boolean enabled(Context c, String key) { return Ui.prefs(c).getBoolean(key, !key.equals("bo_fixed")); }
     static boolean active(Context c) { return Ui.prefs(c).getBoolean("boosted", false); }
 
     private static List<String> games(Context c) {
@@ -64,8 +66,30 @@ final class Booster {
             line(log, good ? c.getString(R.string.bo_anim_ok) : c.getString(R.string.bo_skip, c.getString(R.string.bo_anim)));
             next.run();
         }));
+        if (enabled(c, "bo_hz")) steps.add(next -> Hz.unlock(c, out -> {
+            line(log, out.startsWith("ERROR") ? c.getString(R.string.bo_skip, c.getString(R.string.bo_hz)) : out);
+            next.run();
+        }));
+        if (enabled(c, "bo_scan")) steps.add(next -> shell.put(c, "global", "wifi_scan_always_enabled", "0", a ->
+                shell.put(c, "global", "ble_scan_always_enabled", "0", b -> {
+                    boolean bad = a.startsWith("ERROR") && b.startsWith("ERROR");
+                    line(log, bad ? c.getString(R.string.bo_skip, c.getString(R.string.bo_scan)) : c.getString(R.string.bo_scan_ok));
+                    next.run();
+                })));
+        if (enabled(c, "bo_saver")) steps.add(next -> shell.put(c, "global", "low_power", "0", out -> {
+            line(log, out.startsWith("ERROR") ? c.getString(R.string.bo_skip, c.getString(R.string.bo_saver)) : c.getString(R.string.bo_saver_ok));
+            next.run();
+        }));
+        if (enabled(c, "bo_fixed")) steps.add(next -> shell.fixed(c, true, out -> {
+            line(log, out.startsWith("ERROR") ? c.getString(R.string.bo_skip, c.getString(R.string.bo_fixed)) : c.getString(R.string.bo_fixed_ok));
+            next.run();
+        }));
+        // Se recuerda lo que cambia el booster, para no revertir ajustes que el usuario hizo aparte
+        final Set<String> before = shell.changed(c);
         run(steps, 0, () -> {
-            Ui.prefs(c).edit().putBoolean("boosted", true).apply();
+            Set<String> mine = shell.changed(c);
+            mine.removeAll(before);
+            Ui.prefs(c).edit().putStringSet("bo_owned", mine).putBoolean("boosted", true).apply();
             result.done(log.toString());
         });
     }
@@ -73,7 +97,7 @@ final class Booster {
     static void off(Context c, Result result) {
         final Shell shell = Shell.get();
         if (!shell.ready()) { result.done(c.getString(R.string.need_ready)); return; }
-        perf(shell, games(c), 0, "game_std", new int[1], () -> shell.restoreOnly(c, OWNED, out -> {
+        perf(shell, games(c), 0, "game_std", new int[1], () -> shell.restoreOnly(c, new ArrayList<>(Ui.prefs(c).getStringSet("bo_owned", new HashSet<>(OWNED))), out -> {
             Ui.prefs(c).edit().putBoolean("boosted", false).apply();
             result.done(c.getString(out.startsWith("ERROR") ? R.string.failed : R.string.bo_off_done));
         }));

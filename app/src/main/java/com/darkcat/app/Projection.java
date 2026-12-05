@@ -20,5 +20,15 @@ final class Projection {
         return portrait ? new int[]{shortSide, longSide} : new int[]{longSide, shortSide};
     }
 
+    /** Igual que compute, con un ajuste independiente (en %) del eje horizontal y vertical en apaisado. */
+    static int[] compute(int[] nat, double factor, boolean stretch, int horizontal, int vertical) {
+        int[] p = compute(nat, factor, stretch);
+        boolean portrait = nat[1] >= nat[0];
+        int longAt = portrait ? 1 : 0, shortAt = 1 - longAt;
+        p[longAt] = even(p[longAt] * horizontal / 100.0);
+        p[shortAt] = even(p[shortAt] * vertical / 100.0);
+        return p;
+    }
+
     private static int even(double v) { return (int) Math.round(v / 2.0) * 2; }
 }

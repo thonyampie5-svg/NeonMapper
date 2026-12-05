@@ -15,6 +15,7 @@ final class BoostRing extends View {
     private final RectF box = new RectF();
     private float used;
     private boolean busy;
+    boolean hud;
     private String big = "", small = "";
 
     BoostRing(Context c) {
@@ -49,7 +50,7 @@ final class BoostRing extends View {
         p.setColor(busy ? Ui.VIOLET : Ui.NEON);
         p.setStrokeWidth(stroke);
         c.drawArc(box, start, sweep, false, p);
-        t.setColor(Ui.fg(getContext()));
+        t.setColor(hud ? 0xFFEAF2F0 : Ui.fg(getContext()));
         t.setTextSize(s * .2f);
         c.drawText(big, w / 2, h / 2 + s * .04f, t);
         t.setTextSize(s * .085f);
