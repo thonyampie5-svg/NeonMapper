@@ -3,6 +3,7 @@ package com.whiskyxy.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,6 +67,14 @@ fun WhiskyXYApp() {
                 Spacer(Modifier.height(18.dp))
                 when (selected) {
                     "INICIO" -> {
+                        Image(
+                            painter = painterResource(R.drawable.whisky_banner),
+                            contentDescription = "WHISKY XY banner",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                .border(1.dp, Cyan.copy(alpha = .4f), RoundedCornerShape(18.dp))
+                        )
+                        Spacer(Modifier.height(16.dp))
                         Text("CENTRO DE CONTROL", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -159,13 +171,13 @@ fun WhiskyXYApp() {
 fun Header() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(48.dp).background(Color(0xFF102B36), RoundedCornerShape(14.dp))
-                    .border(1.dp, Cyan.copy(alpha = .7f), RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("W", color = Cyan, fontSize = 28.sp, fontWeight = FontWeight.Black)
-            }
+            Image(
+                painter = painterResource(R.drawable.whisky_logo),
+                contentDescription = "WHISKY XY",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+                    .border(1.dp, Cyan.copy(alpha = .7f), RoundedCornerShape(14.dp))
+            )
             Spacer(Modifier.width(11.dp))
             Column {
                 Text("WHISKY XY", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
