@@ -5,6 +5,9 @@ on:
     branches: [ whisky-xy ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,3 +27,10 @@ jobs:
         with:
           name: WHISKY-XY-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish release with APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk WHISKY-XY.apk
+          gh release delete whisky-xy-latest --cleanup-tag --yes || true
+          gh release create whisky-xy-latest WHISKY-XY.apk --target "$GITHUB_SHA" --title "WHISKY XY Cyber Edition" --notes "APK de debug compilado automaticamente."
