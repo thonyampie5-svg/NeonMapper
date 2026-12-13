@@ -10,13 +10,14 @@
         <package android:name="moe.shizuku.privileged.api" />
     </queries>
     <application android:label="Neon Mapper" android:theme="@android:style/Theme.Material.NoActionBar">
-        <activity android:name=".MainActivity" android:exported="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation">
+        <activity android:name=".DashboardActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".MainActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation" />
         <provider android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="com.neon.mapper.shizuku" android:multiprocess="false"
             android:enabled="true" android:exported="true"
