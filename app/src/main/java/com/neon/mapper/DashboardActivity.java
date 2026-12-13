@@ -15,8 +15,8 @@ public class DashboardActivity extends Activity {
     static final int BG=Color.rgb(5,8,19), PANEL=Color.rgb(15,22,39), CYAN=Color.rgb(0,230,255), PURPLE=Color.rgb(150,70,255), PINK=Color.rgb(255,50,170);
     SharedPreferences prefs; LinearLayout content, nav; TextView status; int selected=0;
     String[] tabs={"CENTRO","SENSIBILIDAD","MACROS","MOUSE & DPI","HERRAMIENTAS"};
-    @Override public void onCreate(Bundle b){super.onCreate(b);prefs=getSharedPreferences("neon",0);setRequestedOrientation(0);build();show(0);}
-    int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
+    @Override public void onCreate(Bundle b){super.onCreate(b);prefs=getSharedPreferences("neon",0);setRequestedOrientation(0);build();show(getIntent().getIntExtra("tab",0));}
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);show(i.getIntExtra("tab",0));}\n    int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
     GradientDrawable shape(int color,int stroke){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{color,Color.rgb(11,16,32)});d.setCornerRadius(dp(18));d.setStroke(dp(1),stroke);return d;}
     TextView txt(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
     LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
@@ -71,7 +71,7 @@ public class DashboardActivity extends Activity {
     void mouse(){heading("MOUSE LAB","Ajustes reales del puntero Android y diagnóstico del mouse conectado.");
         card("HARDWARE DPI","El DPI físico del sensor no puede modificarse desde una app Android genérica. Cámbialo con el botón DPI del mouse o con la utilidad oficial del fabricante. Esta app no falsifica ese ajuste.");
         LinearLayout c=card("ANDROID POINTER SPEED","Controla la velocidad del cursor del sistema (no cambia el CPI/DPI físico).");
-        SeekBar b=new SeekBar(this);b.setMax(14);b.setProgress(prefs.getInt("pointer",7));TextView value=txt("Velocidad: "+(b.getProgress()-7),15,CYAN);c.addView(value);c.addView(b);b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean u){value.setText("Velocidad: "+(p-7));}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});button(c,"APPLY POINTER SPEED",CYAN,()->{int p=b.getProgress()-7;prefs.edit().putInt("pointer",b.getProgress()).apply();try{getContentResolver().call(Uri.parse("content://settings/system"),"PUT_secure",null,null);}catch(Exception ignored){}toast("Valor guardado. En algunos Android requiere Shizuku para aplicarse.");});
+        SeekBar b=new SeekBar(this);b.setMax(14);b.setProgress(prefs.getInt("pointer",7));TextView value=txt("Velocidad: "+(b.getProgress()-7),15,CYAN);c.addView(value);c.addView(b);b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean u){value.setText("Velocidad: "+(p-7));}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});button(c,"APPLY POINTER SPEED",CYAN,()->{int p=b.getProgress()-7;prefs.edit().putInt("pointer",b.getProgress()).apply();Intent i=new Intent(this,MainActivity.class);i.putExtra("tab",2);startActivity(i);toast("Abre el panel Mouse para aplicar el ajuste mediante Shizuku.");});
         button(c,"OPEN ANDROID SETTINGS",PINK,()->startActivity(new Intent(Settings.ACTION_SETTINGS)));
         card("MOUSE TEST","Conecta tu mouse USB-C OTG o Bluetooth y prueba movimiento, rueda y botones en esta pantalla.");
     }
