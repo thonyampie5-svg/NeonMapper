@@ -33,7 +33,7 @@ import rikka.shizuku.Shizuku;
 public class MainActivity extends Activity {
     private FrameLayout root;
     private LinearLayout content, tabs;
-    private TextView status;
+    private TextView status, footer;
     private int tab;
     private String selected;
 
@@ -92,22 +92,67 @@ public class MainActivity extends Activity {
         LinearLayout top = Ui.row(this);
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo);
-        top.addView(logo, Ui.lp(this, Ui.dp(this, 40), Ui.dp(this, 40), 0));
+        top.addView(logo, Ui.lp(this, Ui.dp(this, 36), Ui.dp(this, 36), 0));
+        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        top.addView(shoulder("L1", -1));
         tabs = Ui.row(this);
-        tabs.setPadding(Ui.dp(this, 18), 0, 0, 0);
-        top.addView(tabs, new LinearLayout.LayoutParams(0, -2, 1));
-        status = Ui.text(this, "", 11, Ui.DIM, false);
-        status.setPadding(0, 0, Ui.dp(this, 18), 0);
+        top.addView(tabs);
+        top.addView(shoulder("R1", 1));
+        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        status = Ui.text(this, "", 10, Ui.DIM, false);
+        status.setPadding(0, 0, Ui.dp(this, 14), 0);
         status.setOnClickListener(v -> connect());
         top.addView(status);
+        LinearLayout when = Ui.column(this);
+        when.setGravity(Gravity.RIGHT);
         TextClock clock = new TextClock(this);
         clock.setTextColor(Ui.TEXT);
-        clock.setTextSize(15);
-        clock.setTypeface(Ui.font(this));
-        top.addView(clock);
+        clock.setTextSize(14);
+        TextClock date = new TextClock(this);
+        date.setFormat12Hour("d MMM yyyy");
+        date.setFormat24Hour("d MMM yyyy");
+        date.setTextColor(Ui.CYAN);
+        date.setTextSize(9);
+        when.addView(clock);
+        when.addView(date);
+        top.addView(when);
         page.addView(top);
         content = Ui.column(this);
         page.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        View line = new View(this);
+        line.setBackgroundColor(Ui.LINE);
+        page.addView(line, new LinearLayout.LayoutParams(-1, 1));
+        footer = Ui.text(this, "", 10, Ui.DIM, false);
+        footer.setPadding(0, Ui.dp(this, 5), 0, 0);
+        page.addView(footer);
+    }
+
+    private TextView shoulder(String name, int step) {
+        TextView t = Ui.button(this, name, 0x662f6bff, () -> show((tab + step + 3) % 3));
+        t.setTextSize(9);
+        return t;
+    }
+
+    @Override public boolean onKeyDown(int code, android.view.KeyEvent e) {
+        if (code == android.view.KeyEvent.KEYCODE_BUTTON_L1) { show((tab + 2) % 3); return true; }
+        if (code == android.view.KeyEvent.KEYCODE_BUTTON_R1) { show((tab + 1) % 3); return true; }
+        return super.onKeyDown(code, e);
+    }
+
+    /** Mando conectado y batería, con datos reales del sistema. */
+    private void updateFooter() {
+        String pad = "Sin mando conectado";
+        for (int id : android.view.InputDevice.getDeviceIds()) {
+            android.view.InputDevice d = android.view.InputDevice.getDevice(id);
+            if (d == null || d.isVirtual() || (d.getSources() & android.view.InputDevice.SOURCE_GAMEPAD) != android.view.InputDevice.SOURCE_GAMEPAD) continue;
+            pad = "🎮 " + d.getName();
+            if (Build.VERSION.SDK_INT >= 31 && d.getBatteryState().isPresent() && d.getBatteryState().getCapacity() >= 0)
+                pad += "  " + Math.round(d.getBatteryState().getCapacity() * 100) + "%";
+            break;
+        }
+        android.content.Intent b = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        int level = b == null ? 0 : b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, 0);
+        footer.setText(pad + "      Teléfono " + level + "%      L1 / R1 cambian de sección");
     }
 
     private void connect() {
@@ -133,6 +178,7 @@ public class MainActivity extends Activity {
             tabs.addView(t);
         }
         content.removeAllViews();
+        updateFooter();
         if (tab == 0) games();
         else if (tab == 1) {
             ScrollView s = new ScrollView(this);
@@ -168,18 +214,44 @@ public class MainActivity extends Activity {
     }
 
     private void render(List<String> list) {
+        LinearLayout body = Ui.row(this);
+        body.setClipChildren(false);
+        content.setClipChildren(false);
+        content.addView(body, new LinearLayout.LayoutParams(-1, -1));
+
+        LinearLayout hero = Ui.column(this);
+        hero.setGravity(Gravity.CENTER);
+        FrameLayout cover = new FrameLayout(this);
+        ImageView art = new ImageView(this);
+        art.setPadding(Ui.dp(this, 24), Ui.dp(this, 24), Ui.dp(this, 24), Ui.dp(this, 24));
+        cover.addView(art);
+        hero.addView(cover, new LinearLayout.LayoutParams(Ui.dp(this, 160), Ui.dp(this, 190)));
+        hero.addView(Ui.button(this, "▶  JUGAR", Ui.BLUE, () -> play(selected)), Ui.lp(this, Ui.dp(this, 160), -2, 8));
+        body.addView(hero, new LinearLayout.LayoutParams(Ui.dp(this, 190), -1));
+
+        LinearLayout side = Ui.column(this);
+        side.setGravity(Gravity.CENTER_VERTICAL);
+        side.setPadding(Ui.dp(this, 14), 0, 0, 0);
+        side.addView(Ui.text(this, "BIBLIOTECA DE JUEGOS", 10, Ui.CYAN, true));
         HorizontalScrollView scroll = new HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);
-        scroll.setClipChildren(false);
         LinearLayout shelf = Ui.row(this);
-        shelf.setClipChildren(false);
-        shelf.setPadding(Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14));
+        shelf.setPadding(Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8));
         scroll.addView(shelf);
-        content.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 138)));
-        TextView title = Ui.text(this, "", 30, Ui.TEXT, true);
-        TextView sub = Ui.text(this, "", 12, Ui.DIM, false);
-        content.addView(title);
-        content.addView(sub);
+        side.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 120)));
+        TextView deck = Ui.text(this, "SELECCIONADO", 10, Ui.CYAN, true);
+        TextView title = Ui.text(this, "", 24, Ui.TEXT, false);
+        title.setMaxLines(1);
+        TextView stats = Ui.text(this, "", 11, Ui.DIM, false);
+        side.addView(deck);
+        side.addView(title);
+        side.addView(stats);
+        LinearLayout actions = Ui.row(this);
+        actions.addView(Ui.button(this, "MENÚ FLOTANTE", Ui.CARD, () -> play(null)), Ui.lp(this, -2, -2, 4));
+        actions.addView(Ui.button(this, "CERRAR MENÚ", 0xff5a1426, () -> stopService(new Intent(this, OverlayService.class))), Ui.lp(this, -2, -2, 4));
+        side.addView(actions, Ui.lp(this, -1, -2, 6));
+        body.addView(side, new LinearLayout.LayoutParams(0, -1, 1));
+
         List<View> tiles = new ArrayList<>();
         List<Runnable> focusers = new ArrayList<>();
         for (int i = 0; i <= list.size(); i++) {
@@ -188,43 +260,55 @@ public class MainActivity extends Activity {
             tile.setFocusable(true);
             tile.setClickable(true);
             if (pkg == null) {
-                TextView plus = Ui.text(this, "+", 34, Ui.CYAN, true);
+                TextView plus = Ui.text(this, "+", 30, Ui.CYAN, true);
                 plus.setGravity(Gravity.CENTER);
                 tile.addView(plus, new FrameLayout.LayoutParams(-1, -1));
             } else {
                 ImageView icon = new ImageView(this);
-                try { icon.setImageDrawable(getPackageManager().getApplicationIcon(pkg)); } catch (PackageManager.NameNotFoundException ignored) { }
+                icon.setImageDrawable(icon(pkg));
                 icon.setPadding(Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9));
                 tile.addView(icon);
             }
-            tile.setTag(pkg);
             tiles.add(tile);
             Runnable focus = () -> {
                 selected = pkg;
                 for (View v : tiles) {
                     boolean on = v == tile;
-                    v.setBackground(Ui.shape(this, on ? 0xff1a2552 : 0x99121830, on ? Ui.TEXT : Ui.LINE, 16));
-                    v.animate().scaleX(on ? 1.18f : .94f).scaleY(on ? 1.18f : .94f).setDuration(240)
+                    v.setBackground(Ui.shape(this, on ? 0xff1a2552 : 0x99121830, on ? Ui.TEXT : Ui.LINE, 10));
+                    v.animate().scaleX(on ? 1.08f : .96f).scaleY(on ? 1.08f : .96f).setDuration(220)
                             .setInterpolator(new DecelerateInterpolator()).start();
                 }
+                art.setImageDrawable(pkg == null ? getDrawable(R.drawable.logo) : icon(pkg));
+                cover.setBackground(Ui.shape(this, 0xaa1b1246, pkg == null ? Ui.LINE : 0xffc04dff, 16));
                 title.setText(pkg == null ? "Añadir juego" : label(pkg));
-                sub.setText(pkg == null ? "Elige cualquier app instalada" : "Perfil propio de controles · toca JUGAR para abrir el menú flotante");
+                if (pkg == null) stats.setText("Elige cualquier app instalada");
+                else {
+                    long minutes = Profile.prefs(this).getLong("time:" + pkg, 0) / 60000;
+                    stats.setText("Tiempo jugado " + minutes / 60 + "h " + minutes % 60 + "m   ·   "
+                            + Profile.load(this, pkg).controls.size() + " controles   ·   Mapa " + Profile.slot(this, pkg));
+                }
                 Ui.enter(title, 0);
+                cover.setScaleX(.94f);
+                cover.setScaleY(.94f);
+                cover.animate().scaleX(1).scaleY(1).setDuration(260).start();
             };
             focusers.add(focus);
             tile.setOnFocusChangeListener((v, f) -> { if (f) focus.run(); });
             tile.setOnClickListener(v -> { focus.run(); if (pkg == null) pick(); });
-            shelf.addView(tile, Ui.lp(this, Ui.dp(this, 96), Ui.dp(this, 96), 10));
+            shelf.addView(tile, Ui.lp(this, Ui.dp(this, 82), Ui.dp(this, 100), 6));
             Ui.enter(tile, i * 55);
         }
         int start = Math.max(0, list.indexOf(selected));
         // selecciona sin simular un toque, para no abrir solo el selector de apps
         tiles.get(start).post(focusers.get(start));
-        LinearLayout actions = Ui.row(this);
-        actions.addView(Ui.button(this, "▶  JUGAR", Ui.BLUE, () -> play(selected)), Ui.lp(this, -2, -2, 5));
-        actions.addView(Ui.button(this, "ABRIR MENÚ FLOTANTE", Ui.CARD, () -> play(null)), Ui.lp(this, -2, -2, 5));
-        actions.addView(Ui.button(this, "CERRAR MENÚ", 0xff5a1426, () -> stopService(new Intent(this, OverlayService.class))), Ui.lp(this, -2, -2, 5));
-        content.addView(actions, Ui.lp(this, -1, -2, 8));
+    }
+
+    private android.graphics.drawable.Drawable icon(String pkg) {
+        try {
+            return getPackageManager().getApplicationIcon(pkg);
+        } catch (PackageManager.NameNotFoundException e) {
+            return getDrawable(R.drawable.logo);
+        }
     }
 
     private void pick() {

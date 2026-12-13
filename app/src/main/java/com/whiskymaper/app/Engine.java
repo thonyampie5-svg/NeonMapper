@@ -30,6 +30,8 @@ public class Engine extends IEngine.Stub {
     private final Map<String, Pad> pads = new HashMap<>();
     private final Set<Integer> turbo = new HashSet<>();
     private Profile profile = new Profile();
+    private final Set<Integer> looking = new HashSet<>();
+    private final Map<Integer, Integer> turn = new HashMap<>();
     private int width = 1, height = 1;
     private volatile boolean running, listening;
     private volatile int lastKey;
@@ -77,6 +79,7 @@ public class Engine extends IEngine.Stub {
         synchronized (lock) {
             releaseAll();
             profile = Profile.parse(config);
+            turn.clear();
             width = Math.max(1, w);
             height = Math.max(1, h);
             try {
@@ -262,9 +265,49 @@ public class Engine extends IEngine.Stub {
             case Profile.SWIPE:
                 if (down) swipe(id, x, y, y - c.size * height);
                 break;
+            case Profile.ZOOM:
+                // cada pulsación alterna acercar y alejar
+                if (down) pinch(index, x, y, c.size * height, turn.merge(index, 1, Integer::sum) % 2 == 1);
+                break;
+            case Profile.ORDER:
+                if (down && !c.steps.isEmpty()) {
+                    int n = turn.merge(index, 1, Integer::sum) - 1;
+                    float[] s = c.steps.get(n % c.steps.size());
+                    touchDown(id, s[0] * width, s[1] * height);
+                } else if (!down) touchUp(id);
+                break;
+            case Profile.LOOK:
+                if (down) looking.add(index);
+                else { looking.remove(index); touchUp(id); }
+                break;
             default:
                 break;
         }
+    }
+
+    private void pinch(int index, float x, float y, float radius, boolean out) {
+        final Profile p = profile;
+        final int a = 100 + index, b = 400 + index;
+        final float from = out ? radius * .25f : radius, to = out ? radius : radius * .25f;
+        new Thread(() -> {
+            synchronized (lock) {
+                if (!running || p != profile || pointers.containsKey(a)) return;
+                touchDown(a, x - from, y);
+                touchDown(b, x + from, y);
+            }
+            for (int i = 1; i <= 10; i++) {
+                SystemClock.sleep(8);
+                float r = from + (to - from) * i / 10f;
+                synchronized (lock) {
+                    touchMove(a, x - r, y);
+                    touchMove(b, x + r, y);
+                }
+            }
+            synchronized (lock) {
+                touchUp(b);
+                touchUp(a);
+            }
+        }, "wm-zoom").start();
     }
 
     private void macro(int index, Profile.Control c) {
@@ -322,7 +365,9 @@ public class Engine extends IEngine.Stub {
                             if (!pointers.containsKey(id)) touchDown(id, cx, cy);
                             else touchMove(id, cx + dx * radius, cy + dy * radius);
                         } else touchUp(id);
-                    } else if (c.type == Profile.CAMERA) {
+                    } else if (c.type == Profile.CAMERA || c.type == Profile.LOOK) {
+                        boolean active = c.type == Profile.LOOK ? looking.contains(i) : looking.isEmpty();
+                        if (!active) { touchUp(id); continue; }
                         float ax = (keys.contains(106) ? 1 : 0) - (keys.contains(105) ? 1 : 0);
                         float ay = (keys.contains(108) ? 1 : 0) - (keys.contains(103) ? 1 : 0);
                         if (ax == 0 && ay == 0 && Math.hypot(rx, ry) > 0.14) {
@@ -390,6 +435,7 @@ public class Engine extends IEngine.Stub {
 
     private void releaseAll() {
         turbo.clear();
+        looking.clear();
         for (Integer id : new ArrayList<>(pointers.keySet())) touchUp(id);
     }
 

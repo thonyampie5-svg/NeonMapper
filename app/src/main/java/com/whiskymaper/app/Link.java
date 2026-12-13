@@ -52,7 +52,7 @@ final class Link {
             if (binding) return;
             if (args == null) {
                 args = new Shizuku.UserServiceArgs(new ComponentName(c.getPackageName(), Engine.class.getName()))
-                        .daemon(false).processNameSuffix("engine").version(1);
+                        .daemon(false).processNameSuffix("engine").version(2);
             }
             binding = true;
             Shizuku.bindUserService(args, CONNECTION);

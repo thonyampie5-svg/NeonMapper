@@ -45,7 +45,8 @@ public class OverlayService extends Service {
     private Editor editor;
     private Profile profile;
     private String game = "general";
-    private int tab;
+    private boolean typing;
+    private long since;
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -61,7 +62,10 @@ public class OverlayService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        countTime();
         if (intent != null && intent.getStringExtra("game") != null) game = intent.getStringExtra("game");
+        since = SystemClock.elapsedRealtime();
+        typing = false;
         profile = Profile.load(this, game);
         Link.connect(this, false);
         closeEditor();
@@ -72,7 +76,20 @@ public class OverlayService extends Service {
         return START_STICKY;
     }
 
+    /** Tiempo jugado real por juego, mientras el menú está activo. */
+    private void countTime() {
+        if (since == 0) return;
+        long now = SystemClock.elapsedRealtime();
+        Profile.prefs(this).edit().putLong("time:" + game, Profile.prefs(this).getLong("time:" + game, 0) + now - since).apply();
+        since = now;
+    }
+
     @Override public void onDestroy() {
+        countTime();
+        if (Profile.prefs(this).getBoolean("rec", false)) {
+            Profile.prefs(this).edit().putBoolean("rec", false).apply();
+            Shell.run("pkill -2 screenrecord", null);
+        }
         main.removeCallbacksAndMessages(null);
         stopEngine();
         remove(bubble);
@@ -123,6 +140,7 @@ public class OverlayService extends Service {
     private void resume() {
         if (menu != null || editor != null || bubble == null) return;
         buildHud();
+        if (typing) { stopEngine(); return; }
         IEngine e = Link.engine;
         if (e == null) { toast("Whisky Maper: Shizuku sin conectar"); return; }
         try {
@@ -154,6 +172,7 @@ public class OverlayService extends Service {
         Point s = screen();
         boolean hints = Profile.prefs(this).getBoolean("hints", true);
         int cross = Profile.prefs(this).getInt("cross", 0);
+        boolean info = Profile.prefs(this).getBoolean("info", false);
         // una sola ventana: varias superpuestas harían que Android bloquee los toques
         hud = new View(this) {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -171,10 +190,24 @@ public class OverlayService extends Service {
                     canvas.drawText(c.label(), x, y + 4 * d, paint);
                 }
                 if (cross > 0) crosshair(canvas, paint, cross, getWidth() / 2f, getHeight() / 2f, d);
+                if (info) {
+                    ActivityManager.MemoryInfo mem = new ActivityManager.MemoryInfo();
+                    ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(mem);
+                    Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                    String line = b == null ? "" : b.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) + "%  ·  "
+                            + b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10 + " °C  ·  ";
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(0xff3dffa0);
+                    paint.setTextAlign(Paint.Align.CENTER);
+                    paint.setTextSize(10 * d);
+                    canvas.drawText(line + "RAM libre " + mem.availMem / 1048576 + " MB", getWidth() / 2f, 14 * d, paint);
+                    postInvalidateDelayed(2000);
+                }
             }
         };
         WindowManager.LayoutParams p = params(s.x, s.y, false);
-        p.alpha = .75f;
+        // nunca por encima de 0.8: Android bloquearía los toques
+        p.alpha = Math.min(.8f, .2f + Profile.prefs(this).getInt("alpha", 75) * .006f);
         wm.addView(hud, p);
         for (int i = 0; i < profile.controls.size(); i++) {
             Profile.Control c = profile.controls.get(i);
@@ -267,52 +300,14 @@ public class OverlayService extends Service {
         if (menu != null) return;
         stopEngine();
         clearHud();
+        countTime();
         bubble.setVisibility(View.GONE);
         Point s = screen();
-        FrameLayout shade = new FrameLayout(this);
-        shade.setBackgroundColor(0x55000000);
-        shade.setOnClickListener(v -> closeMenu(true));
-        LinearLayout panel = Ui.row(this);
-        panel.setGravity(Gravity.NO_GRAVITY);
-        panel.setClickable(true);
-        panel.setBackground(Ui.shape(this, Ui.PANEL, 0x99ff2e4d, 20));
-        LinearLayout rail = Ui.column(this);
-        rail.setGravity(Gravity.CENTER_HORIZONTAL);
-        rail.setPadding(Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10));
-        LinearLayout side = Ui.column(this);
-        side.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
-        String[] names = {"MAPEO", "IMAGEN", "MIRA", "INFO"};
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.logo);
-        rail.addView(logo, Ui.lp(this, Ui.dp(this, 40), Ui.dp(this, 40), 4));
-        LinearLayout box = Ui.column(this);
-        List<TextView> chips = new ArrayList<>();
-        for (int i = 0; i < names.length; i++) {
-            final int n = i;
-            TextView chip = Ui.button(this, names[i], Ui.CARD, () -> fill(box, chips, n));
-            chips.add(chip);
-            rail.addView(chip, Ui.lp(this, Ui.dp(this, 92), -2, 3));
-        }
-        ScrollView railScroll = new ScrollView(this);
-        railScroll.addView(rail);
-        panel.addView(railScroll, new LinearLayout.LayoutParams(-2, -1));
-        side.addView(Ui.text(this, "WHISKY MAPER", 16, Ui.TEXT, true));
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(box);
-        side.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        panel.addView(side, new LinearLayout.LayoutParams(0, -1, 1));
-        int width = Math.min(Ui.dp(this, 450), (int) (s.x * .7f));
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(width, -1);
-        lp.setMargins(Ui.dp(this, 10), Ui.dp(this, 10), 0, Ui.dp(this, 10));
-        shade.addView(panel, lp);
-        menu = shade;
-        wm.addView(shade, params(s.x, s.y, true));
-        panel.setTranslationX(-width);
-        panel.animate().translationX(0).setDuration(260).setInterpolator(new DecelerateInterpolator(2)).start();
-        fill(box, chips, tab);
+        menu = new GameSpace(this);
+        wm.addView(menu, params(s.x, s.y, true));
     }
 
-    private void closeMenu(boolean restart) {
+    void closeMenu(boolean restart) {
         if (menu == null) return;
         remove(menu);
         menu = null;
@@ -320,74 +315,45 @@ public class OverlayService extends Service {
         if (restart) resume();
     }
 
-    private void fill(LinearLayout box, List<TextView> chips, int which) {
-        tab = which;
-        for (int i = 0; i < chips.size(); i++)
-            chips.get(i).setBackground(Ui.shape(this, i == which ? 0xffb81432 : Ui.CARD, i == which ? Ui.RED : Ui.LINE, 22));
-        box.removeAllViews();
-        if (which == 0) {
-            box.addView(Ui.text(this, Link.state() + "  ·  " + profile.controls.size() + " controles", 11, Ui.DIM, false), Ui.lp(this, -1, -2, 4));
-            item(box, "✎  EDITAR CONTROLES", Ui.BLUE, this::openEditor);
-            Ui.slider(box, "Sensibilidad horizontal (X)", Math.round(profile.sensX * 50), v -> {
-                profile.sensX = Math.max(.05f, v / 50f);
-                profile.save(this, game);
-            });
-            Ui.slider(box, "Sensibilidad vertical (Y)", Math.round(profile.sensY * 50), v -> {
-                profile.sensY = Math.max(.05f, v / 50f);
-                profile.save(this, game);
-            });
-            boolean hints = Profile.prefs(this).getBoolean("hints", true);
-            item(box, hints ? "Teclas visibles: SÍ" : "Teclas visibles: NO", Ui.CARD, () -> {
-                Profile.prefs(this).edit().putBoolean("hints", !hints).apply();
-                fill(box, chips, 0);
-            });
-            if (Link.engine == null) item(box, "REINTENTAR SHIZUKU", Ui.CARD, () -> {
-                Link.connect(this, true);
-                main.postDelayed(() -> { if (menu != null) fill(box, chips, 0); }, 1200);
-            });
-            item(box, "CERRAR WHISKY MAPER", 0xff5a1426, this::stopSelf);
-        } else if (which == 1) {
-            Panels.picture(box);
-        } else if (which == 2) {
-            String[] styles = {"Sin mira", "Punto", "Cruz", "Cruz con anillo"};
-            int current = Profile.prefs(this).getInt("cross", 0);
-            for (int i = 0; i < styles.length; i++) {
-                final int n = i;
-                item(box, (n == current ? "◉  " : "○  ") + styles[i], n == current ? Ui.BLUE : Ui.CARD, () -> {
-                    Profile.prefs(this).edit().putInt("cross", n).apply();
-                    fill(box, chips, 2);
-                });
-            }
-        } else {
-            Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-            ActivityManager.MemoryInfo mem = new ActivityManager.MemoryInfo();
-            ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(mem);
-            if (battery != null) {
-                stat(box, "Batería", battery.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) + " %");
-                stat(box, "Temperatura de batería", battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f + " °C");
-            }
-            stat(box, "RAM libre", String.format("%.1f de %.1f GB", mem.availMem / 1e9, mem.totalMem / 1e9));
-            stat(box, "Refresco de pantalla", Math.round(wm.getDefaultDisplay().getRefreshRate()) + " Hz");
-        }
-        for (int i = 0; i < box.getChildCount() && i < 8; i++) Ui.enter(box.getChildAt(i), i * 30);
+    // ---------- acciones del panel ----------
+
+    String game() { return game; }
+
+    Profile profile() { return profile; }
+
+    void saveProfile() { profile.save(this, game); }
+
+    boolean typing() { return typing; }
+
+    void setTyping(boolean value) {
+        typing = value;
+        toast(value ? "Teclas en pausa: puedes escribir" : "Teclas activas al cerrar el panel");
     }
 
-    private void item(LinearLayout box, String s, int color, Runnable r) {
-        box.addView(Ui.button(this, s, color, r), Ui.lp(this, -1, -2, 4));
+    void useSlot(int n) {
+        Profile.prefs(this).edit().putInt("slot:" + game, n).apply();
+        profile = Profile.load(this, game);
     }
 
-    private void stat(LinearLayout box, String name, String value) {
-        LinearLayout row = Ui.row(this);
-        row.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
-        row.setBackground(Ui.shape(this, Ui.CARD, Ui.LINE, 12));
-        row.addView(Ui.text(this, name, 12, Ui.DIM, false), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(Ui.text(this, value, 14, Ui.CYAN, true));
-        box.addView(row, Ui.lp(this, -1, -2, 3));
+    void openApp() {
+        closeMenu(true);
+        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    void screenshot() {
+        closeMenu(false);
+        bubble.setVisibility(View.GONE);
+        main.postDelayed(() -> Shell.run("mkdir -p /sdcard/Pictures; screencap -p /sdcard/Pictures/whisky_"
+                + System.currentTimeMillis() + ".png", out -> main.post(() -> {
+            if (bubble != null) bubble.setVisibility(View.VISIBLE);
+            toast("Captura guardada en Pictures");
+            resume();
+        })), 400);
     }
 
     // ---------- editor ----------
 
-    private void openEditor() {
+    void openEditor() {
         closeMenu(false);
         bubble.setVisibility(View.GONE);
         Point s = screen();
@@ -433,18 +399,15 @@ public class OverlayService extends Service {
         Editor() {
             super(OverlayService.this);
             setWillNotDraw(false);
-            for (int i = 0; i < Profile.NAMES.length; i++) {
-                final int type = i;
-                add(top, "+ " + Profile.NAMES[i], Ui.CARD, () -> {
-                    selected = profile.add(type);
-                    changed();
-                });
-            }
-            add(top, "✔ LISTO", Ui.BLUE, () -> {
+            add(top, "SALIR", 0xff2a2f55, () -> {
+                profile = Profile.load(OverlayService.this, game);
+                finish();
+            });
+            add(top, "＋ AÑADIR", Ui.BLUE, this::picker);
+            add(top, "GUARDAR", 0xff2a2f55, () -> {
                 profile.save(OverlayService.this, game);
-                stopEngine();
-                closeEditor();
-                resume();
+                toast("Guardado");
+                finish();
             });
             HorizontalScrollView a = new HorizontalScrollView(OverlayService.this), b = new HorizontalScrollView(OverlayService.this);
             a.addView(top);
@@ -458,8 +421,94 @@ public class OverlayService extends Service {
             bar.addView(Ui.button(OverlayService.this, s, color, r), Ui.lp(OverlayService.this, -2, -2, 3));
         }
 
+        private View dialog;
+
+        private void finish() {
+            stopEngine();
+            closeEditor();
+            resume();
+        }
+
+        private void closePicker() {
+            if (dialog != null) removeView(dialog);
+            dialog = null;
+        }
+
+        private void picker() {
+            closePicker();
+            Context c = OverlayService.this;
+            FrameLayout shade = new FrameLayout(c);
+            shade.setBackgroundColor(0x99000000);
+            shade.setOnClickListener(v -> closePicker());
+            LinearLayout panel = Ui.column(c);
+            panel.setClickable(true);
+            panel.setPadding(Ui.dp(c, 14), Ui.dp(c, 10), Ui.dp(c, 14), Ui.dp(c, 10));
+            panel.setBackground(Ui.shape(c, 0xfa14183a, 0xff5560ff, 14));
+            TextView title = Ui.text(c, "Añadir componente", 16, Ui.TEXT, true);
+            title.setGravity(Gravity.CENTER);
+            panel.addView(title);
+            android.widget.GridLayout grid = new android.widget.GridLayout(c);
+            grid.setColumnCount(5);
+            String[] glyphs = {"☝", "✥", "◎", "×10", "</>", "⇢", "⊕", "123", "◉"};
+            int[] order = {Profile.TAP, Profile.SWIPE, Profile.STICK, Profile.CAMERA, Profile.LOOK,
+                    Profile.TURBO, Profile.MACRO, Profile.ORDER, Profile.ZOOM};
+            for (int type : order)
+                pick(grid, glyphs[type], Profile.NAMES[type], Profile.COLORS[type], () -> profile.add(type));
+            pick(grid, "➶", "Fuego", Ui.RED, () -> preset("Fuego", 313, .86f, .68f));
+            pick(grid, "⌖", "Mira", Ui.RED, () -> preset("Mira", 312, .93f, .4f));
+            pick(grid, "▤", "Mochila/Mapa", Ui.RED, () -> preset("Mochila", 314, .08f, .25f));
+            pick(grid, "⤓", "Bajar vehículo", Ui.RED, () -> preset("Bajar", 33, .75f, .5f));
+            panel.addView(grid);
+            LinearLayout row = Ui.row(c);
+            row.setGravity(Gravity.CENTER);
+            add(row, "RESTABLECER", 0xff2a2f55, () -> {
+                profile.controls.clear();
+                profile.add(Profile.STICK);
+                profile.add(Profile.CAMERA);
+                selected = null;
+                closePicker();
+                changed();
+            });
+            add(row, "BORRAR TODO", 0xff5a1426, () -> {
+                profile.controls.clear();
+                selected = null;
+                closePicker();
+                changed();
+            });
+            panel.addView(row);
+            ScrollView scroll = new ScrollView(c);
+            scroll.addView(panel);
+            shade.addView(scroll, new LayoutParams(-2, -2, Gravity.CENTER));
+            dialog = shade;
+            addView(shade);
+            panel.setScaleX(.85f);
+            panel.setScaleY(.85f);
+            panel.animate().scaleX(1).scaleY(1).setDuration(180).start();
+        }
+
+        private void pick(android.widget.GridLayout grid, String glyph, String name, int color,
+                          java.util.function.Supplier<Profile.Control> make) {
+            Context c = OverlayService.this;
+            android.widget.GridLayout.LayoutParams p = new android.widget.GridLayout.LayoutParams();
+            p.width = Ui.dp(c, 82);
+            p.setMargins(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
+            grid.addView(new Hex(c, glyph, name, color, false, () -> {
+                selected = make.get();
+                closePicker();
+                changed();
+            }), p);
+        }
+
+        private Profile.Control preset(String tag, int key, float x, float y) {
+            Profile.Control control = profile.add(Profile.TAP);
+            control.tag = tag;
+            control.key = key;
+            control.x = x;
+            control.y = y;
+            return control;
+        }
+
         private void changed() {
-            profile.save(OverlayService.this, game);
             tools();
             invalidate();
         }
@@ -467,12 +516,12 @@ public class OverlayService extends Service {
         private void tools() {
             bottom.removeAllViews();
             if (recording) {
-                add(bottom, "Toca los puntos de la macro (" + selected.steps.size() + ")", Ui.CARD, () -> { });
+                add(bottom, "Toca los puntos en orden (" + selected.steps.size() + ")", Ui.CARD, () -> { });
                 add(bottom, "✔ TERMINAR", Ui.BLUE, () -> { recording = false; changed(); });
                 return;
             }
             if (selected == null) {
-                add(bottom, "Añade un control o toca uno. Arrástralo sobre el botón del juego.", Ui.CARD, () -> { });
+                add(bottom, "Toca AÑADIR o un control. Arrástralo sobre el botón del juego.", Ui.CARD, () -> { });
                 return;
             }
             Profile.Control c = selected;
@@ -495,7 +544,7 @@ public class OverlayService extends Service {
             add(bottom, "+ tamaño", Ui.CARD, () -> { c.size = Math.min(.45f, c.size + .02f); changed(); });
             if (c.type == Profile.TURBO || c.type == Profile.MACRO)
                 add(bottom, c.onScreen ? "Botón en pantalla: SÍ" : "Botón en pantalla: NO", Ui.CARD, () -> { c.onScreen = !c.onScreen; changed(); });
-            if (c.type == Profile.MACRO)
+            if (c.type == Profile.MACRO || c.type == Profile.ORDER)
                 add(bottom, "● GRABAR (" + c.steps.size() + ")", 0xffb81432, () -> {
                     c.steps.clear();
                     recording = true;
@@ -535,9 +584,9 @@ public class OverlayService extends Service {
                 paint.setTextSize(13 * d);
                 canvas.drawText(c.label(), x, y, paint);
                 paint.setTextSize(9 * d);
-                canvas.drawText(Profile.NAMES[c.type], x, y + 13 * d, paint);
+                canvas.drawText(c.tag.isEmpty() ? Profile.NAMES[c.type] : c.tag, x, y + 13 * d, paint);
             }
-            if (selected != null && selected.type == Profile.MACRO) {
+            if (selected != null && (selected.type == Profile.MACRO || selected.type == Profile.ORDER)) {
                 int n = 1;
                 for (float[] p : selected.steps) {
                     paint.setColor(0xff3dffa0);
@@ -576,8 +625,6 @@ public class OverlayService extends Service {
                 selected.x = Math.max(0, Math.min(1, x));
                 selected.y = Math.max(0, Math.min(1, y));
                 invalidate();
-            } else if (e.getActionMasked() == MotionEvent.ACTION_UP && !recording) {
-                profile.save(OverlayService.this, game);
             }
             return true;
         }

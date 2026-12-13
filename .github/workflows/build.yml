@@ -22,4 +22,4 @@ jobs:
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "whisky-maper-${{ github.run_number }}" WhiskyMaper.apk --target "$GITHUB_SHA" --latest=false --title "Whisky Maper 1.0 (build ${{ github.run_number }})" --notes "APK de prueba. Requiere Shizuku para mapear y para los ajustes de pantalla."
+        run: gh release create "whisky-maper-${{ github.run_number }}" WhiskyMaper.apk --target "$GITHUB_SHA" --latest=false --title "Whisky Maper 2.0 (build ${{ github.run_number }})" --notes "APK de prueba. Requiere Shizuku para mapear y para los ajustes de pantalla."

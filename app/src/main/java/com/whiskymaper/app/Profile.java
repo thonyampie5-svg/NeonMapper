@@ -9,14 +9,15 @@ import java.util.Locale;
 
 /** Perfil de controles de un juego. Las posiciones son fracciones de la pantalla. */
 public class Profile {
-    public static final int TAP = 0, STICK = 1, CAMERA = 2, TURBO = 3, MACRO = 4, SWIPE = 5;
-    public static final String[] NAMES = {"Toque", "Joystick", "Cámara", "Turbo", "Macro", "Deslizar"};
-    public static final int[] COLORS = {0xff35d6ff, 0xff7c5cff, 0xffff3b5c, 0xffffb020, 0xff3dffa0, 0xff4d8dff};
+    public static final int TAP = 0, STICK = 1, CAMERA = 2, TURBO = 3, MACRO = 4, SWIPE = 5, ZOOM = 6, ORDER = 7, LOOK = 8;
+    public static final String[] NAMES = {"Toque", "Joystick", "Vista FPS", "Turbo", "Macro", "Deslizar", "Zoom", "Orden", "Vista libre"};
+    public static final int[] COLORS = {0xff35d6ff, 0xff7c5cff, 0xffff3b5c, 0xffffb020, 0xff3dffa0, 0xff4d8dff, 0xffff6ad5, 0xffffe14d, 0xff2ee6c5};
 
     public static class Control {
         public int type, key;
         public float x = .5f, y = .5f, size = .06f;
         public boolean onScreen;
+        public String tag = "";
         public final List<float[]> steps = new ArrayList<>();
 
         public String label() {
@@ -32,7 +33,7 @@ public class Profile {
     public Control add(int type) {
         Control c = new Control();
         c.type = type;
-        c.size = type == STICK ? .14f : type == CAMERA ? .22f : type == SWIPE ? .18f : .06f;
+        c.size = type == STICK ? .14f : type == CAMERA || type == LOOK ? .22f : type == SWIPE || type == ZOOM ? .18f : .06f;
         c.x = type == STICK ? .17f : type == CAMERA ? .68f : .5f;
         c.y = type == STICK ? .7f : type == CAMERA ? .45f : .5f;
         controls.add(c);
@@ -44,7 +45,7 @@ public class Profile {
         for (Control c : controls) {
             s.append(String.format(Locale.US, "C;%d;%d;%f;%f;%f;%d;", c.type, c.key, c.x, c.y, c.size, c.onScreen ? 1 : 0));
             for (float[] p : c.steps) s.append(String.format(Locale.US, "%f:%f:%f|", p[0], p[1], p[2]));
-            s.append('\n');
+            s.append(';').append(c.tag).append('\n');
         }
         return s.toString();
     }
@@ -70,6 +71,7 @@ public class Profile {
                         String[] v = step.split(":");
                         if (v.length == 3) c.steps.add(new float[]{Float.parseFloat(v[0]), Float.parseFloat(v[1]), Float.parseFloat(v[2])});
                     }
+                    if (f.length > 8) c.tag = f[8];
                     p.controls.add(c);
                 }
             } catch (RuntimeException ignored) { }
@@ -79,8 +81,15 @@ public class Profile {
 
     public static SharedPreferences prefs(Context c) { return c.getSharedPreferences("wm", Context.MODE_PRIVATE); }
 
+    public static int slot(Context c, String game) { return prefs(c).getInt("slot:" + game, 1); }
+
+    private static String key(Context c, String game) {
+        int slot = slot(c, game);
+        return "p:" + game + (slot == 1 ? "" : "#" + slot);
+    }
+
     public static Profile load(Context c, String game) {
-        String text = prefs(c).getString("p:" + game, null);
+        String text = prefs(c).getString(key(c, game), null);
         if (text != null) return parse(text);
         Profile p = new Profile();
         p.add(STICK);
@@ -94,7 +103,7 @@ public class Profile {
         return p;
     }
 
-    public void save(Context c, String game) { prefs(c).edit().putString("p:" + game, serialize()).apply(); }
+    public void save(Context c, String game) { prefs(c).edit().putString(key(c, game), serialize()).apply(); }
 
     public static String keyName(int code) {
         String rows = "1234567890";
