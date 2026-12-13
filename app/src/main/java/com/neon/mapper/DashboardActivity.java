@@ -62,6 +62,13 @@ public class DashboardActivity extends Activity {
     void macros(){heading("MACRO STUDIO","Crea secuencias, toques repetidos y deslizamientos. Configura el disparador desde un teclado físico.");
         LinearLayout c=card("MACRO BUILDER","Formato: TECLA*REPETICIONES = x,y,espera_ms ; x,y,x2,y2,duración_ms,espera_ms\nEjemplo: F*5 = 900,500,80\nDeslizar: G = 300,500,800,500,350,100");
         EditText macro=edit(prefs.getString("macros",""),"F*5 = 900,500,80");macro.setMinLines(4);macro.setGravity(Gravity.TOP);c.addView(macro);
+        LinearLayout recorder=col();recorder.setPadding(dp(10),dp(10),dp(10),dp(10));recorder.setBackground(shape(Color.rgb(10,18,34),PINK));
+        TextView recTitle=txt("TOUCH RECORDER  /  STEP BUILDER",12,PINK);recorder.addView(recTitle);
+        EditText trigger=edit("F","Tecla disparadora (ej. F)"), repeat=edit("1","Repeticiones 1-100"), x=edit("900","X"), y=edit("500","Y"), x2=edit("1100","X final"), y2=edit("500","Y final"), duration=edit("250","Duración swipe ms"), delay=edit("80","Pausa ms");
+        LinearLayout fields=row();for(EditText field:new EditText[]{trigger,repeat,x,y,x2,y2,duration,delay}){field.setSingleLine(true);field.setTextSize(11);fields.addView(field,new LinearLayout.LayoutParams(0,dp(48),1));}recorder.addView(fields);
+        button(recorder,"● RECORD TAP STEP",CYAN,()->appendStep(macro,trigger,repeat,x,y,null,null,null,delay));
+        button(recorder,"↗ RECORD SWIPE STEP",PURPLE,()->appendStep(macro,trigger,repeat,x,y,x2,y2,duration,delay));
+        c.addView(recorder);
         button(c,"SAVE & VALIDATE MACROS",CYAN,()->{try{int count=Macro.parse(macro.getText().toString()).size();prefs.edit().putString("macros",macro.getText().toString()).apply();toast(count+" macros guardadas.");}catch(Exception e){toast(e.getMessage());}});
         Switch active=new Switch(this);active.setText("ENABLE KEYBOARD MACROS");active.setTextColor(Color.WHITE);active.setChecked(prefs.getBoolean("on",false));c.addView(active);active.setOnCheckedChangeListener((v,b)->prefs.edit().putBoolean("on",b).apply());
         button(c,"OPEN ACCESSIBILITY SETTINGS",PINK,()->startActivity(new Intent("android.settings.ACCESSIBILITY_SETTINGS")));
@@ -82,6 +89,20 @@ public class DashboardActivity extends Activity {
         button(c,"OPEN BATTERY SETTINGS",PURPLE,()->startActivity(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)));
         button(c,"START FLOATING HUD",CYAN,()->enableOverlay());
         card("COMPATIBILITY","El refresco máximo, rendimiento térmico, resolución y funciones de mapeo dependen del hardware, versión de Android y permisos concedidos.");
+    }
+    void appendStep(EditText target,EditText key,EditText repeats,EditText x,EditText y,EditText x2,EditText y2,EditText duration,EditText delay){
+        try{
+            String k=key.getText().toString().trim().toUpperCase(Locale.ROOT);int r=Integer.parseInt(repeats.getText().toString().trim());
+            int px=Integer.parseInt(x.getText().toString().trim()),py=Integer.parseInt(y.getText().toString().trim()),wait=Integer.parseInt(delay.getText().toString().trim());
+            if(!k.matches("[A-Z0-9_]+")||r<1||r>100||px<0||py<0||px>10000||py>10000||wait<0||wait>60000)throw new IllegalArgumentException();
+            String step;
+            if(x2==null)step=px+","+py+","+wait;
+            else{int ex=Integer.parseInt(x2.getText().toString().trim()),ey=Integer.parseInt(y2.getText().toString().trim()),dur=Integer.parseInt(duration.getText().toString().trim());if(ex<0||ey<0||ex>10000||ey>10000||dur<1||dur>10000)throw new IllegalArgumentException();step=px+","+py+","+ex+","+ey+","+dur+","+wait;}
+            String all=target.getText().toString();String header=k+"*"+r+" = ";
+            if(all.trim().isEmpty())target.setText(header+step);
+            else{String[] lines=all.split("\\n");boolean found=false;for(int i=0;i<lines.length;i++){if(lines[i].trim().toUpperCase(Locale.ROOT).startsWith(k+"*")){lines[i]+=" ; "+step;found=true;break;}}if(found){StringBuilder b=new StringBuilder();for(String line:lines){if(b.length()>0)b.append("\\n");b.append(line);}target.setText(b.toString());}else target.append("\\n"+header+step);}
+            Toast.makeText(this,"Paso registrado en la macro.",Toast.LENGTH_SHORT).show();
+        }catch(Exception e){Toast.makeText(this,"Revisa tecla, coordenadas, repetición y tiempos.",Toast.LENGTH_LONG).show();}
     }
     void enableOverlay(){if(!Settings.canDrawOverlays(this)){Intent i=new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()));startActivity(i);toast("Permite mostrar sobre otras apps y vuelve a pulsar.");return;}startService(new Intent(this,FloatingMenuService.class));toast("Floating HUD activado.");}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
