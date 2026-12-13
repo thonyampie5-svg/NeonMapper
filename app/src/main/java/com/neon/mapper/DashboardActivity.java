@@ -130,7 +130,7 @@ public class DashboardActivity extends Activity {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(14), dp(12), dp(14), dp(12));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(42, 255, 255, 255)); bg.setCornerRadius(dp(16)); bg.setStroke(dp(1), Color.argb(120, CYAN));
+        bg.setColor(Color.argb(42, 255, 255, 255)); bg.setCornerRadius(dp(16)); bg.setStroke(dp(1), Color.argb(120, 0, 229, 255));
         c.setBackground(bg);
         TextView h = text(title, 15, CYAN); h.setTypeface(Typeface.DEFAULT, Typeface.BOLD); c.addView(h);
         TextView d = text(desc, 12, Color.rgb(190, 200, 225)); d.setPadding(0, dp(5), 0, 0); c.addView(d);
