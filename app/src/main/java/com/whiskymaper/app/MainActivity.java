@@ -181,6 +181,7 @@ public class MainActivity extends Activity {
         content.addView(title);
         content.addView(sub);
         List<View> tiles = new ArrayList<>();
+        List<Runnable> focusers = new ArrayList<>();
         for (int i = 0; i <= list.size(); i++) {
             final String pkg = i < list.size() ? list.get(i) : null;
             FrameLayout tile = new FrameLayout(this);
@@ -210,15 +211,15 @@ public class MainActivity extends Activity {
                 sub.setText(pkg == null ? "Elige cualquier app instalada" : "Perfil propio de controles · toca JUGAR para abrir el menú flotante");
                 Ui.enter(title, 0);
             };
+            focusers.add(focus);
             tile.setOnFocusChangeListener((v, f) -> { if (f) focus.run(); });
             tile.setOnClickListener(v -> { focus.run(); if (pkg == null) pick(); });
             shelf.addView(tile, Ui.lp(this, Ui.dp(this, 96), Ui.dp(this, 96), 10));
             Ui.enter(tile, i * 55);
         }
         int start = Math.max(0, list.indexOf(selected));
-        tiles.get(start).post(() -> tiles.get(start).performClick());
-        if (list.isEmpty()) tiles.get(0).setOnClickListener(v -> pick());
-        if (list.isEmpty()) tiles.get(0).post(() -> { title.setText("Añadir juego"); sub.setText("Toca + para elegir tu juego"); });
+        // selecciona sin simular un toque, para no abrir solo el selector de apps
+        tiles.get(start).post(focusers.get(start));
         LinearLayout actions = Ui.row(this);
         actions.addView(Ui.button(this, "▶  JUGAR", Ui.BLUE, () -> play(selected)), Ui.lp(this, -2, -2, 5));
         actions.addView(Ui.button(this, "ABRIR MENÚ FLOTANTE", Ui.CARD, () -> play(null)), Ui.lp(this, -2, -2, 5));
