@@ -1,51 +1,23 @@
-# Neon Mapper
+# Neon Mapper 3.0
 
-Neon Mapper es una aplicación Android para automatizar acciones mediante macros y Shizuku.
+Neon Mapper es una utilidad Android de juego con un panel vertical futurista, perfiles de sensibilidad Free Fire y herramientas del sistema.
 
-## Descargar el APK
+## Funciones
+- Perfiles de sensibilidad editables: General, Punto rojo, 2x, 4x, Francotirador, Vista libre y tamaño del botón de disparo.
+- Guardar perfiles localmente y copiar valores para introducirlos manualmente en el juego.
+- Herramientas avanzadas existentes: macros de teclado mediante Accesibilidad, resolución y densidad de pantalla mediante Shizuku, velocidad del puntero, perfiles de juego y opciones de rendimiento.
+- Restauración de resolución y densidad a valores predeterminados.
 
-1. Abre la pestaña **Actions** del repositorio.
-2. Selecciona el workflow **Compilar APK**.
-3. Ejecuta **Run workflow**.
-4. Cuando finalice, descarga el artefacto **NeonMapper-apk**.
-5. Extrae el archivo `app-debug.apk` e instálalo en tu dispositivo Android.
+## Instalar APK
+Abre **Actions** y descarga el artefacto **NeonMapper-apk** del último workflow completado. También se publica un APK en Releases cuando la compilación termina.
 
-## Compilar con Android Studio
+## Permisos
+- Shizuku: requerido para cambiar resolución/densidad y ejecutar comandos de sistema.
+- Accesibilidad: requerido solo para macros.
+- Los perfiles de sensibilidad son referencias guardadas localmente; no modifican archivos del juego ni inyectan valores en Free Fire.
 
-1. Abre la carpeta del proyecto en Android Studio.
-2. Espera a que Gradle sincronice las dependencias.
-3. Ejecuta **Build > Build APK(s)**.
-
-## Activar las macros
-
-1. Abre **Ajustes > Accesibilidad**.
-2. Busca **Neon Mapper** y activa **Macros activas**.
-
-En Android 13 o superior, si Android muestra **Ajuste restringido**:
-
-1. Abre **Ajustes > Apps > Neon Mapper**.
-2. Selecciona el menú de tres puntos.
-3. Activa **Permitir ajustes restringidos**.
-
-## Configurar Shizuku
-
-1. Instala Shizuku desde Google Play o desde su publicación oficial en GitHub.
-2. Inicia Shizuku:
-   - Android 11 o superior: usa **Depuración inalámbrica**.
-   - Versiones anteriores: inicia Shizuku mediante ADB o root.
-3. Abre Neon Mapper y selecciona el texto **Shizuku**.
-4. Concede el permiso solicitado.
-5. En la sección de macros, pulsa **Dar todos los permisos con Shizuku**.
-
-Shizuku debe iniciarse nuevamente después de reiniciar el teléfono si no está configurado con root.
-
-## Solución de problemas
-
-Si una resolución de pantalla falla, espera aproximadamente 15 segundos antes de volver a intentarlo.
-
-Si confirmaste una resolución y deseas restaurar los valores predeterminados desde ADB:
-
-```bash
-wm size reset
-wm density reset
-```
+## Compatibilidad y límites
+- Android 7.0 o superior.
+- La velocidad del puntero no cambia el DPI físico del mouse. Ese valor depende del hardware o del software del fabricante.
+- El refresco, modo de juego y comandos disponibles dependen de Android, fabricante y dispositivo.
+- Algunas macros pueden estar prohibidas por las reglas de los juegos y podrían ocasionar sanciones. Úsalas bajo tu responsabilidad.
