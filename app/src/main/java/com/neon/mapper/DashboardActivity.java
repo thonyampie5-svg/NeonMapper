@@ -16,7 +16,8 @@ public class DashboardActivity extends Activity {
     SharedPreferences prefs; LinearLayout content, nav; TextView status; int selected=0;
     String[] tabs={"CENTRO","SENSIBILIDAD","MACROS","MOUSE & DPI","HERRAMIENTAS"};
     @Override public void onCreate(Bundle b){super.onCreate(b);prefs=getSharedPreferences("neon",0);setRequestedOrientation(0);build();show(getIntent().getIntExtra("tab",0));}
-    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);show(i.getIntExtra("tab",0));}\n    int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);show(i.getIntExtra("tab",0));}
+    int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
     GradientDrawable shape(int color,int stroke){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{color,Color.rgb(11,16,32)});d.setCornerRadius(dp(18));d.setStroke(dp(1),stroke);return d;}
     TextView txt(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
     LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
